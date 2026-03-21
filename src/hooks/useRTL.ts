@@ -10,6 +10,8 @@ const NOOP_SET_LOCALE = () => {};
 export interface UseRTLReturn<TKeys extends string = string> {
   /** Current layout direction — always available */
   direction: Direction;
+  /** Convenience boolean — true when direction is "rtl" */
+  isRTL: boolean;
   /** Current locale — undefined if no RTLProvider */
   locale: string | undefined;
   /**
@@ -91,9 +93,12 @@ export function useRTL<TKeys extends string = string>(): UseRTLReturn<TKeys> {
     [locale]
   );
 
+  const isRTL = direction === "rtl";
+
   return useMemo(
     () => ({
       direction,
+      isRTL,
       locale,
       setLocale,
       t: t as UseRTLReturn<TKeys>["t"],
@@ -102,6 +107,6 @@ export function useRTL<TKeys extends string = string>(): UseRTLReturn<TKeys> {
       isLocaleReady,
       isLoadingTranslations,
     }),
-    [direction, locale, setLocale, t, formatNumber, formatDate, isLocaleReady, isLoadingTranslations]
+    [direction, isRTL, locale, setLocale, t, formatNumber, formatDate, isLocaleReady, isLoadingTranslations]
   );
 }
