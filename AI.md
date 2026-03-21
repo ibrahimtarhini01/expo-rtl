@@ -1,0 +1,340 @@
+# AI.md — expo-rtl
+
+This file describes the expo-rtl library for AI agents working on this codebase.
+
+## What this library does
+
+expo-rtl provides per-component RTL (right-to-left) support for React Native apps. Unlike React Native's built-in `I18nManager.forceRTL()` which requires an app restart and affects the entire app, expo-rtl uses React context to flip layout direction at the component level, instantly, with no restart.
+
+It also includes a built-in i18n system for translations, pluralization, locale-aware number/date formatting, device locale detection, locale persistence, fallback chains, and async translation loading.
+
+## Architecture
+
+```
+expo-rtl/src/
+├── index.ts                    # Main entry point — exports everything
+├── types.ts                    # Direction, DirectionProp type aliases
+├── globals.d.ts                # __DEV__ type declaration
+├── context/
+│   └── DirectionContext.ts     # React context for direction ("ltr"/"rtl")
+├── components/
+│   ├── createRTLComponent.tsx  # Factory that wraps any RN component with RTL support
+│   ├── createRTLAnimatedComponent.tsx # Factory for Animated components (uses Animated.multiply)
+│   ├── Image.tsx               # Custom wrapper (has flip prop, not using factory)
+│   ├── ImageBackground.tsx     # Custom wrapper (has flip prop + imageStyle flipping)
+│   ├── ScrollView.tsx          # Custom wrapper (horizontal RTL scroll positioning)
+│   ├── FlatList.tsx            # Custom wrapper (horizontal RTL scroll positioning)
+│   ├── SectionList.tsx         # Custom wrapper (contentContainerStyle)
+│   ├── DrawerLayoutAndroid.tsx # Custom wrapper (flips drawerPosition left ↔ right)
+│   ├── Button.tsx              # Minimal wrapper (no style prop, direction context only)
+│   ├── View.tsx                # createRTLComponent(RNView)
+│   ├── Text.tsx                # createRTLComponent(RNText, { isTextLike: true })
+│   ├── TextInput.tsx           # createRTLComponent(RNTextInput, { isTextInput: true })
+│   ├── Pressable.tsx           # createRTLComponent(RNPressable)
+│   ├── TouchableOpacity.tsx    # createRTLComponent(RNTouchableOpacity)
+│   ├── TouchableHighlight.tsx  # createRTLComponent(RNTouchableHighlight)
+│   ├── TouchableWithoutFeedback.tsx  # createRTLComponent(RNTouchableWithoutFeedback)
+│   ├── TouchableNativeFeedback.tsx   # createRTLComponent(RNTouchableNativeFeedback)
+│   ├── SafeAreaView.tsx        # createRTLComponent (uses react-native-safe-area-context)
+│   ├── KeyboardAvoidingView.tsx # createRTLComponent(RNKeyboardAvoidingView)
+│   ├── Modal.tsx               # createRTLComponent(RNModal)
+│   ├── Switch.tsx              # createRTLComponent(RNSwitch)
+│   ├── ActivityIndicator.tsx   # createRTLComponent(RNActivityIndicator)
+│   ├── VirtualizedList.tsx     # createRTLComponent with contentContainerStyle
+│   └── RefreshControl.tsx      # createRTLComponent(RNRefreshControl)
+├── transform/
+│   ├── propertyMap.ts          # Static tables: PROPERTY_SWAP, VALUE_FLIP, CROSS_AXIS_FLIP, NEGATE_TRANSFORMS
+│   ├── flipStyle.ts            # Transforms a style object for RTL using the maps
+│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR)
+├── hooks/
+│   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
+│   └── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
+├── i18n/
+│   ├── I18nProvider.tsx        # RTLProvider — controlled/uncontrolled locale, persistence, async loading
+│   ├── index.ts                # i18n-only entry point (expo-rtl/i18n)
+│   ├── types.ts                # Translations, TranslationMap, DotPaths, TranslationKeys types
+│   ├── translate.ts            # Key resolution: fallback chain, nested dot-notation, pluralization
+│   ├── interpolate.ts          # {{var}} replacement
+│   ├── formatting.ts           # Intl.NumberFormat / Intl.DateTimeFormat wrappers
+│   ├── localeDirection.ts      # Locale string → "ltr"/"rtl" using RTL_LANGUAGES set
+│   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
+│   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
+│   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
+└── nativewind/
+    ├── interop.ts              # cssInterop() registration for all 22 components
+    └── css-interop.d.ts        # Type declaration for react-native-css-interop
+```
+
+## Key design decisions
+
+### Direction flows through React context, not I18nManager
+
+`DirectionProvider` sets a `Direction` value in context. Every RTL component reads it via `useDirection()`. This means:
+- Different subtrees can have different directions simultaneously
+- Direction changes are instant (React re-render, no app restart)
+- The `dir` prop on any component creates a nested `DirectionProvider`
+
+### createRTLComponent is the central factory
+
+Most components are one-liners: `createRTLComponent(RNView)`. The factory:
+1. Reads direction from context
+2. Flips the `style` prop via `resolveStyle()`
+3. Optionally flips `additionalStyleProps` (e.g. `contentContainerStyle`)
+4. For `isTextLike`: injects `writingDirection` and default `textAlign` into style
+5. For `isTextInput`: injects default `textAlign` but skips `writingDirection` (causes RN rendering bug where text disappears)
+6. If `noFlip` is set, passes styles through unflipped
+7. If `dir` prop is set, wraps element in a `DirectionProvider`
+8. Includes `className?: string` in props type for NativeWind compatibility
+
+**Image is a special case** — it has a `flip` prop that adds `transform: [{ scaleX: -1 }]` for mirroring directional icons. It doesn't use `createRTLComponent`.
+
+**DrawerLayoutAndroid is a special case** — it flips the `drawerPosition` prop (`left` ↔ `right`) in RTL, in addition to style flipping.
+
+**Button is a special case** — RN Button has no `style` prop. It's wrapped only to participate in the direction context tree.
+
+### createRTLAnimatedComponent for Animated.* components
+
+`Animated.View`, `Animated.Text`, etc. need special handling because their transform arrays can contain `Animated.Value` objects (not plain numbers). The `createRTLAnimatedComponent` factory:
+1. Reads direction from context (same as regular factory)
+2. Flips static style properties via `flipStyle()`
+3. For transforms: checks each value — if it's an `Animated.Value` (has `__getValue`), uses `Animated.multiply(value, -1)` instead of plain negation
+4. Supports `dir` and `noFlip` props like regular components
+
+### Style flipping is pure and cached
+
+`flipStyle()` takes a flattened style object and returns a new one with:
+- Physical property key swaps (marginLeft ↔ marginRight, left ↔ right, etc.)
+- Logical property key swaps (marginStart ↔ marginEnd, paddingStart ↔ paddingEnd, start ↔ end, etc.)
+- Value flips (flexDirection row ↔ row-reverse, textAlign left ↔ right / start ↔ end)
+- Cross-axis alignment flips (flex-start ↔ flex-end) only in vertical layouts
+- Transform negation (translateX, scaleX)
+
+Results are cached in a `WeakMap` keyed by the input style object.
+
+**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which is always LTR in expo-rtl (since we don't use I18nManager). So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
+
+### Text and TextInput get default textAlign
+
+When a Text or TextInput component has no explicit `textAlign` in its style, expo-rtl injects a default based on direction:
+- RTL → `textAlign: "right"`
+- LTR → `textAlign: "left"`
+
+This ensures text aligns correctly even when using NativeWind `className` (where styles come from class names and may not include explicit `textAlign`).
+
+For Text, `writingDirection` is also injected. For TextInput, `writingDirection` is skipped to avoid an RN bug where text disappears on direction change.
+
+### RTLProvider combines i18n + direction
+
+`RTLProvider` wraps `DirectionProvider`. When locale changes, it auto-resolves direction via `directionForLocale()`. It supports:
+
+- **Uncontrolled mode** (`defaultLocale`): library manages state, `setLocale()` works
+- **Controlled mode** (`locale`): app manages state, `setLocale()` is a no-op with `__DEV__` warning
+- **Auto-detection**: when neither `locale` nor `defaultLocale` is passed, reads device locale via `expo-localization`
+- **Persistence** (`persistLocale`): saves locale to `AsyncStorage` on every `setLocale()`, restores on mount
+- **Async loading** (`loadTranslations`): lazy-loads translations per locale, caches results, preloads fallback chain
+
+### Locale fallback chain
+
+`buildFallbackChain(locale, fallbackLocale)` auto-expands regional subtags:
+- `buildFallbackChain("ar-EG", "en")` → `["ar-EG", "ar", "en"]`
+- `buildFallbackChain("zh-Hant-TW", ["en"])` → `["zh-Hant-TW", "zh-Hant", "zh", "en"]`
+
+The `translate()` function iterates this chain to resolve keys. `fallbackLocale` can be a string or array.
+
+### Auto-detection via expo-localization
+
+`detectDeviceLocale()` uses a try/catch `require("expo-localization")` pattern. If the package is installed, it reads `getLocales()[0].languageTag` (v3+) or `locale` (v2). If not installed, returns `"en"`. This keeps expo-localization as an optional peer dependency.
+
+### Persistence via AsyncStorage
+
+`localeStorage.ts` uses the same try/catch `require()` pattern for `@react-native-async-storage/async-storage`. The storage key is `@expo-rtl/locale`. Read is async (useEffect on mount), so there's a brief render with the default locale before the persisted one loads. `isLocaleReady` in context tracks this.
+
+### Async translation loading
+
+When `loadTranslations` is provided:
+1. On locale change, the provider checks which locales in the fallback chain haven't been loaded
+2. Loads all missing locales in parallel via `Promise.all`
+3. Caches results in state (never re-fetches a locale)
+4. Tracks loading state via `isLoadingTranslations`
+5. Shows `loadingFallback` while active locale is loading (optional)
+6. Static `translations` prop takes precedence over async-loaded ones (merged per locale)
+7. `loadedRef` (useRef) tracks loaded locales to avoid re-fetches across re-renders
+
+### Translation system
+
+- **Nested keys**: `t("settings.profile")` traverses `{ settings: { profile: "..." } }`
+- **Interpolation**: `t("greeting", { name: "Ali" })` replaces `{{name}}`
+- **Pluralization**: `t("items", { count: 5 })` resolves `items_other` via `Intl.PluralRules`
+- **Fallback chain**: iterates `[locale, ...parents, ...fallbacks]` until a key is found
+- **`__DEV__` warnings**: logs when a key is missing
+
+### Type-safe translation keys
+
+`DotPaths<T>` is a recursive template literal type that extracts all dot-notation paths from a nested object. `TranslationKeys<T>` applies it to a `Translations` object. Users opt in:
+
+```tsx
+const { t } = useRTL<TranslationKeys<typeof translations>>();
+```
+
+### NativeWind integration
+
+The `expo-rtl/nativewind` entry point is a side-effect import that registers `cssInterop()` from `react-native-css-interop` for all 22 expo-rtl components. This tells NativeWind to convert `className` props to `style` props on our wrapped components.
+
+The flow:
+1. NativeWind's JSX transform (via `jsxImportSource: "nativewind"`) intercepts JSX rendering
+2. For registered components, it converts `className` to resolved `style` objects
+3. The resolved style is passed to our RTL component as a normal `style` prop
+4. Our RTL component runs `resolveStyle()` on it, which flattens and flips for RTL
+
+All className-generated styles are flipped exactly the same as inline styles, including logical properties (`ms-*`, `me-*`, etc.) which are critical since NativeWind/Tailwind uses them.
+
+## Entry points
+
+| Import path | Use case |
+|------------|----------|
+| `expo-rtl` | Full library — 22 components, hooks, i18n, utilities, types, factories |
+| `expo-rtl/i18n` | i18n only — RTLProvider, useRTL, formatting, detection, no components |
+| `expo-rtl/nativewind` | Side-effect import — registers cssInterop for all 22 components |
+
+## Component inventory (22 components)
+
+| Component | Implementation | Options / Notes |
+|-----------|---------------|-----------------|
+| View | `createRTLComponent` | Default |
+| Text | `createRTLComponent` | `{ isTextLike: true }` — adds writingDirection + default textAlign |
+| TextInput | `createRTLComponent` | `{ isTextInput: true }` — default textAlign, skips writingDirection |
+| Pressable | `createRTLComponent` | Default |
+| TouchableOpacity | `createRTLComponent` | Default |
+| TouchableHighlight | `createRTLComponent` | Default |
+| TouchableWithoutFeedback | `createRTLComponent` | Default |
+| TouchableNativeFeedback | `createRTLComponent` | Default (Android only) |
+| Modal | `createRTLComponent` | Default |
+| Switch | `createRTLComponent` | Default |
+| ActivityIndicator | `createRTLComponent` | Default |
+| KeyboardAvoidingView | `createRTLComponent` | Default |
+| VirtualizedList | `createRTLComponent` | `{ additionalStyleProps: ["contentContainerStyle"] }` |
+| RefreshControl | `createRTLComponent` | Default |
+| SafeAreaView | `createRTLComponent` | Uses `react-native-safe-area-context` (optional peer dep) |
+| ScrollView | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle flipping |
+| FlatList | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle + columnWrapperStyle flipping |
+| SectionList | Custom forwardRef | contentContainerStyle flipping |
+| Image | Custom forwardRef | `flip` prop for mirroring, no createRTLComponent |
+| ImageBackground | Custom forwardRef | `flip` prop, imageStyle flipping |
+| DrawerLayoutAndroid | Custom forwardRef | Flips `drawerPosition` (left ↔ right) in RTL |
+| Button | Custom forwardRef | No style prop, direction context participation only |
+
+## Property flipping tables
+
+### PROPERTY_SWAP (key swaps in RTL)
+
+Physical:
+- `marginLeft` ↔ `marginRight`
+- `paddingLeft` ↔ `paddingRight`
+- `borderLeftWidth` ↔ `borderRightWidth`
+- `borderLeftColor` ↔ `borderRightColor`
+- `borderTopLeftRadius` ↔ `borderTopRightRadius`
+- `borderBottomLeftRadius` ↔ `borderBottomRightRadius`
+- `left` ↔ `right`
+
+Logical (swapped because I18nManager is always LTR):
+- `marginStart` ↔ `marginEnd`
+- `paddingStart` ↔ `paddingEnd`
+- `borderStartWidth` ↔ `borderEndWidth`
+- `borderStartColor` ↔ `borderEndColor`
+- `borderTopStartRadius` ↔ `borderTopEndRadius`
+- `borderBottomStartRadius` ↔ `borderBottomEndRadius`
+- `start` ↔ `end`
+
+### VALUE_FLIP (value swaps in RTL)
+
+- `flexDirection`: `"row"` ↔ `"row-reverse"`
+- `textAlign`: `"left"` ↔ `"right"`, `"start"` ↔ `"end"`
+
+### CROSS_AXIS_FLIP (only in vertical layouts)
+
+- `alignSelf`: `"flex-start"` ↔ `"flex-end"`
+- `alignItems`: `"flex-start"` ↔ `"flex-end"`
+
+### NEGATE_TRANSFORMS
+
+- `translateX`, `scaleX`
+
+## Known behaviors and edge cases
+
+1. **TextInput writingDirection bug**: Changing `writingDirection` at runtime on a native TextInput causes text to disappear until re-focused. TextInput uses `isTextInput: true` to skip it. Text alignment is handled by default `textAlign` injection instead.
+
+2. **Cross-axis alignment only flips in vertical layouts**: `alignItems: "flex-start"` flips to `"flex-end"` only when `flexDirection` is `column` (default) or `column-reverse`. In `row`/`row-reverse` layouts, the cross-axis is vertical, so flipping would swap top ↔ bottom (wrong).
+
+3. **row-reverse double-flip**: `flexDirection: "row-reverse"` becomes `"row"` in RTL, which maintains the visual order. This is intentional — in an RTL context, "reverse" means LTR order.
+
+4. **Horizontal ScrollView**: The library flips `contentContainerStyle` for horizontal ScrollViews and FlatLists. Combined with `flexDirection: "row"` → `"row-reverse"`, content starts from the correct side.
+
+5. **WeakMap caching in flipStyle**: Flipped results are cached keyed by the original style object reference. This works well with `StyleSheet.create()` (stable references) but not with inline objects (new ref each render). This is acceptable — inline styles are fast to flip anyway.
+
+6. **`useDirection()` throws if no provider**: This is intentional. Apps must wrap their tree in `DirectionProvider` or `RTLProvider`.
+
+7. **Animated.multiply stacking**: Safe — `resolveAnimatedStyle` runs fresh on each render with the raw props. It does not mutate or accumulate on the animated value.
+
+8. **Persistence hydration timing**: AsyncStorage read is async, so there's one render with the default/detected locale before the persisted one loads. `isLocaleReady` tracks this.
+
+9. **Async loading effect dependencies**: The `fallbackChain` array is memoized via `useMemo`, and `loadedRef` prevents re-fetches. This avoids infinite loops in the loading effect.
+
+10. **Optional dependencies use try/catch require()**: Both `expo-localization` and `@react-native-async-storage/async-storage` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps.
+
+11. **Logical properties are swapped in RTL**: Unlike the common approach of leaving `marginStart`/`marginEnd` untouched, expo-rtl swaps them because `I18nManager` is always LTR. This is essential for NativeWind compatibility.
+
+12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
+
+## Test app
+
+Located at `../test-app/`. Contains 5 tabs with 68 test scenarios covering:
+- **Layout tab (1-8, 26-30)**: Flex row, margins, padding, text alignment, absolute positioning, borders, radius, transforms, alignment, nested rows, Pressable/TouchableOpacity, row-reverse, asymmetric borders, alignSelf
+- **Scroll tab (9-12, 31-33)**: Horizontal ScrollView, FlatList, SectionList, settings list, chat bubbles, notification cards, progress bars
+- **Opt-out tab (13-19, 34-38)**: noFlip on views/text/margins, nested direction overrides, Image flip, TextInput, controlled TextInput, useIsRTL, Switch, deep nesting, absolute corners
+- **i18n tab (20-25, 39-45, 52-53)**: useRTL hook, translations, interpolation, pluralization, number/date formatting, nested keys, auth translations, error messages, shopping cart, relative time, mixed bidi text, locale-aware formatting, missing key warnings, provider status (isLocaleReady/isLoadingTranslations), fallback chain info
+- **NativeWind tab (46-68)**: All 22 components with className — flex row, padding/margin, text alignment, card layout, TextInput, Pressable buttons, notification list, mixed className+style, TouchableOpacity, TouchableHighlight, horizontal FlatList, SectionList, Switch rows, ActivityIndicator, ImageBackground overlay, logical start/end classes, noFlip with className, chat bubbles, settings list (mixed touchables), horizontal ScrollView, product card grid, Button, RefreshControl
+
+## Dependencies
+
+- **Peer**: `react >= 18`, `react-native >= 0.72`
+- **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`
+- **Dev**: `@types/react`, `typescript`
+- **Runtime**: Zero dependencies. Everything uses React Native and browser `Intl` APIs (supported by Hermes).
+
+## How to add a new wrapped component
+
+1. Create `src/components/MyComponent.tsx`:
+   ```tsx
+   import { MyComponent as RNMyComponent, type MyComponentProps } from "react-native";
+   import { createRTLComponent } from "./createRTLComponent";
+   export const MyComponent = createRTLComponent<MyComponentProps>(RNMyComponent);
+   ```
+2. Export from `src/index.ts`
+3. If NativeWind support is needed, add `cssInterop()` call in `src/nativewind/interop.ts`
+
+## How to add a new RTL language
+
+Add the BCP 47 language subtag to the `RTL_LANGUAGES` set in `src/i18n/localeDirection.ts`.
+
+## How style flipping works (for adding new properties)
+
+1. **Key swap**: Add to `PROPERTY_SWAP` in `src/transform/propertyMap.ts` (e.g. `newPropLeft: "newPropRight"`)
+2. **Value flip**: Add to `VALUE_FLIP` (e.g. `propName: { "valueA": "valueB", "valueB": "valueA" }`)
+3. **Cross-axis only**: Add to `CROSS_AXIS_FLIP` (only flips in vertical flex layouts)
+4. **Transform negation**: Add to `NEGATE_TRANSFORMS` set
+
+## How the RTLProvider state flows
+
+```
+RTLProvider props
+  ├── locale (controlled) OR defaultLocale/detectDeviceLocale() (uncontrolled)
+  ├── persistLocale → loadPersistedLocale() on mount → setInternalLocale()
+  ├── activeLocale = controlled ?? internal
+  ├── buildFallbackChain(activeLocale, fallbackLocale) → fallbackChain[]
+  ├── loadTranslations → loads missing locales in fallbackChain → asyncTranslations
+  ├── merge staticTranslations + asyncTranslations → mergedTranslations
+  ├── directionForLocale(activeLocale) → direction
+  └── I18nContext.Provider { locale, fallbackChain, translations, setLocale, isLocaleReady, isLoadingTranslations }
+       └── DirectionProvider { dir: direction }
+            └── children (or loadingFallback while loading)
+```

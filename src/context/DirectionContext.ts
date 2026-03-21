@@ -1,0 +1,68 @@
+import React, { createContext, useContext } from "react";
+import { I18nManager } from "react-native";
+import { directionForLocale } from "../i18n/localeDirection";
+import type { Direction, DirectionProp } from "../types";
+
+const UNSET = Symbol("DirectionContext not provided");
+
+const DirectionContext = createContext<Direction | typeof UNSET>(UNSET);
+
+export interface DirectionProviderProps {
+  /** Explicit direction. Takes precedence over `lang`. */
+  dir?: DirectionProp;
+  /** BCP 47 locale tag — auto-resolves direction (e.g. "ar" → RTL, "en" → LTR). */
+  lang?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Provides text/layout direction to all expo-rtl components in its subtree.
+ * Must wrap your app (or the subtree where you use expo-rtl components).
+ *
+ * - `dir="auto"` — resolves from the device locale (I18nManager.isRTL)
+ * - `dir="rtl"` / `dir="ltr"` — explicit direction
+ * - `lang="ar"` — auto-resolves direction from locale
+ * - If both `dir` and `lang` are provided, `dir` takes precedence
+ *
+ * Can be nested: a child provider overrides the parent's direction for its subtree.
+ */
+export function DirectionProvider({ dir, lang, children }: DirectionProviderProps) {
+  const parent = useContext(DirectionContext);
+  const parentDir = parent === UNSET ? undefined : parent;
+
+  let resolved: Direction;
+  if (dir) {
+    resolved =
+      dir === "auto"
+        ? I18nManager.isRTL
+          ? "rtl"
+          : "ltr"
+        : dir;
+  } else if (lang) {
+    resolved = directionForLocale(lang);
+  } else {
+    resolved = parentDir ?? "ltr";
+  }
+
+  return React.createElement(
+    DirectionContext.Provider,
+    { value: resolved },
+    children
+  );
+}
+
+/**
+ * Returns the current direction from the nearest DirectionProvider.
+ * Throws if used outside a DirectionProvider.
+ */
+export function useDirection(): Direction {
+  const value = useContext(DirectionContext);
+  if (value === UNSET) {
+    throw new Error(
+      "useDirection: No DirectionProvider found. Wrap your app (or subtree) with <DirectionProvider dir=\"auto\">."
+    );
+  }
+  return value;
+}
+
+export { DirectionContext };

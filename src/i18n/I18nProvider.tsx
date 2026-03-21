@@ -1,0 +1,237 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { DirectionProvider } from "../context/DirectionContext";
+import { directionForLocale } from "./localeDirection";
+import { buildFallbackChain } from "./buildFallbackChain";
+import { detectDeviceLocale } from "./detectLocale";
+import { loadPersistedLocale, persistLocale } from "./localeStorage";
+import type { TranslationMap, Translations } from "./types";
+
+/** @internal */
+export interface I18nContextValue {
+  locale: string;
+  fallbackChain: string[];
+  translations: Translations;
+  setLocale: (locale: string) => void;
+  isLocaleReady: boolean;
+  isLoadingTranslations: boolean;
+}
+
+const UNSET = Symbol("I18nContext not provided");
+
+/** @internal */
+export const I18nContext = createContext<I18nContextValue | typeof UNSET>(UNSET);
+
+export interface RTLProviderProps {
+  /** Controlled locale — app manages state externally */
+  locale?: string;
+  /** Uncontrolled locale — library manages state via setLocale() */
+  defaultLocale?: string;
+  /**
+   * Fallback locale(s) used when a key is missing in the current locale.
+   * Supports a single string or an array for a full fallback chain.
+   * Regional subtags are auto-expanded: "ar-EG" tries ar-EG → ar → fallback.
+   */
+  fallbackLocale?: string | string[];
+  /** Static translation strings keyed by locale (supports nested objects) */
+  translations?: Translations;
+  /**
+   * Async loader for translations. Called when the locale changes.
+   * Results are cached — each locale is loaded only once.
+   */
+  loadTranslations?: (locale: string) => Promise<TranslationMap>;
+  /** Rendered while async translations are loading. Defaults to showing children with stale translations. */
+  loadingFallback?: React.ReactNode;
+  /**
+   * When true, persists the locale to AsyncStorage and restores it on mount.
+   * Requires @react-native-async-storage/async-storage as an optional peer dep.
+   */
+  persistLocale?: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * The main provider for expo-rtl. Provides i18n context (translations, locale)
+ * and automatically wraps children in a DirectionProvider with the correct
+ * direction for the locale.
+ *
+ * Supports controlled and uncontrolled modes:
+ * - Controlled: pass `locale` (app manages state)
+ * - Uncontrolled: pass `defaultLocale` (library manages state, use `setLocale` from `useRTL()`)
+ *
+ * Features:
+ * - Auto-detects device locale via expo-localization when no locale is specified
+ * - Persists locale to AsyncStorage when `persistLocale` is true
+ * - Builds a regional fallback chain (ar-EG → ar → fallback)
+ * - Supports async translation loading via `loadTranslations`
+ *
+ * @example
+ * // Uncontrolled with auto-detect (recommended)
+ * <RTLProvider fallbackLocale="en" translations={translations}>
+ *   <App />
+ * </RTLProvider>
+ *
+ * // With persistence
+ * <RTLProvider defaultLocale="en" persistLocale translations={translations}>
+ *   <App />
+ * </RTLProvider>
+ *
+ * // With async loading
+ * <RTLProvider
+ *   defaultLocale="en"
+ *   loadTranslations={(locale) => fetch(`/i18n/${locale}.json`).then(r => r.json())}
+ * >
+ *   <App />
+ * </RTLProvider>
+ */
+export function RTLProvider({
+  locale: controlledLocale,
+  defaultLocale,
+  fallbackLocale,
+  translations: staticTranslations,
+  loadTranslations,
+  loadingFallback,
+  persistLocale: shouldPersist,
+  children,
+}: RTLProviderProps) {
+  if (__DEV__ && controlledLocale != null && defaultLocale != null) {
+    console.warn(
+      "[expo-rtl] RTLProvider received both `locale` and `defaultLocale`. " +
+      "Use one or the other. `locale` (controlled) will take precedence."
+    );
+  }
+
+  const isControlled = controlledLocale != null;
+
+  // Auto-detect device locale if no locale is provided
+  const initialLocale = defaultLocale ?? detectDeviceLocale();
+  const [internalLocale, setInternalLocale] = useState(initialLocale);
+  const activeLocale = isControlled ? controlledLocale : internalLocale;
+
+  // Persistence: restore on mount
+  const [isLocaleReady, setIsLocaleReady] = useState(!shouldPersist || isControlled);
+  useEffect(() => {
+    if (!shouldPersist || isControlled) return;
+    let cancelled = false;
+    loadPersistedLocale().then((stored) => {
+      if (cancelled) return;
+      if (stored) setInternalLocale(stored);
+      setIsLocaleReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []); // Only on mount
+
+  // Fallback chain: ar-EG → ar → fallbackLocale
+  const fallbackChain = useMemo(
+    () => buildFallbackChain(activeLocale, fallbackLocale),
+    [activeLocale, fallbackLocale]
+  );
+
+  // Async translations
+  const [asyncTranslations, setAsyncTranslations] = useState<Translations>({});
+  const [isLoadingTranslations, setIsLoadingTranslations] = useState(false);
+  const loadedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!loadTranslations) return;
+
+    // Load all locales in the fallback chain that haven't been loaded yet
+    const toLoad = fallbackChain.filter((loc) => !loadedRef.current.has(loc));
+    if (toLoad.length === 0) return;
+
+    let cancelled = false;
+    // Only show loading state for the active locale
+    const isLoadingActive = !loadedRef.current.has(activeLocale);
+    if (isLoadingActive) setIsLoadingTranslations(true);
+
+    Promise.all(
+      toLoad.map((loc) =>
+        loadTranslations(loc)
+          .then((map) => ({ loc, map }))
+          .catch((err) => {
+            if (__DEV__) {
+              console.warn(`[expo-rtl] Failed to load translations for "${loc}":`, err);
+            }
+            return { loc, map: null };
+          })
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      setAsyncTranslations((prev) => {
+        const next = { ...prev };
+        for (const { loc, map } of results) {
+          if (map) {
+            next[loc] = map;
+            loadedRef.current.add(loc);
+          }
+        }
+        return next;
+      });
+      setIsLoadingTranslations(false);
+    });
+
+    return () => { cancelled = true; };
+  }, [fallbackChain, activeLocale, loadTranslations]);
+
+  // Merge static + async translations (static takes precedence)
+  const mergedTranslations = useMemo(() => {
+    const base = { ...asyncTranslations };
+    if (staticTranslations) {
+      for (const loc of Object.keys(staticTranslations)) {
+        base[loc] = { ...(base[loc] ?? {}), ...staticTranslations[loc] };
+      }
+    }
+    return base;
+  }, [staticTranslations, asyncTranslations]);
+
+  const setLocale = useCallback(
+    (newLocale: string) => {
+      if (isControlled) {
+        if (__DEV__) {
+          console.warn(
+            "[expo-rtl] setLocale() called in controlled mode. " +
+            "Pass `defaultLocale` instead of `locale` to use setLocale(), " +
+            "or manage the locale state externally."
+          );
+        }
+        return;
+      }
+      setInternalLocale(newLocale);
+      if (shouldPersist) {
+        persistLocale(newLocale);
+      }
+    },
+    [isControlled, shouldPersist]
+  );
+
+  const direction = directionForLocale(activeLocale);
+
+  const contextValue = useMemo<I18nContextValue>(
+    () => ({
+      locale: activeLocale,
+      fallbackChain,
+      translations: mergedTranslations,
+      setLocale,
+      isLocaleReady,
+      isLoadingTranslations,
+    }),
+    [activeLocale, fallbackChain, mergedTranslations, setLocale, isLocaleReady, isLoadingTranslations]
+  );
+
+  const content =
+    isLoadingTranslations && loadingFallback != null ? loadingFallback : children;
+
+  return React.createElement(
+    I18nContext.Provider,
+    { value: contextValue },
+    React.createElement(DirectionProvider, { dir: direction, children: content })
+  );
+}
+
+/**
+ * Returns the i18n context if available, or undefined if not inside an RTLProvider.
+ * @internal — used by useRTL
+ */
+export function useI18nContext(): I18nContextValue | undefined {
+  const value = useContext(I18nContext);
+  return value === UNSET ? undefined : value;
+}
