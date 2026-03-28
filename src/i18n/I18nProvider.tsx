@@ -93,18 +93,22 @@ export function RTLProvider({
   persistLocale: shouldPersist,
   children,
 }: RTLProviderProps) {
-  if (__DEV__ && controlledLocale != null && defaultLocale != null) {
-    console.warn(
-      "[expo-rtl] RTLProvider received both `locale` and `defaultLocale`. " +
-      "Use one or the other. `locale` (controlled) will take precedence."
-    );
-  }
+  useEffect(() => {
+    if (__DEV__ && controlledLocale != null && defaultLocale != null) {
+      console.warn(
+        "[expo-rtl] RTLProvider received both `locale` and `defaultLocale`. " +
+        "Use one or the other. `locale` (controlled) will take precedence."
+      );
+    }
+  }, [controlledLocale, defaultLocale]);
 
   const isControlled = controlledLocale != null;
 
-  // Auto-detect device locale if no locale is provided
-  const initialLocale = defaultLocale ?? detectDeviceLocale();
-  const [internalLocale, setInternalLocale] = useState(initialLocale);
+  // Auto-detect device locale if no locale is provided (lazy init avoids calling
+  // detectDeviceLocale on every render — useState ignores the value after mount)
+  const [internalLocale, setInternalLocale] = useState(
+    () => defaultLocale ?? detectDeviceLocale()
+  );
   const activeLocale = isControlled ? controlledLocale : internalLocale;
 
   // Persistence: restore on mount
@@ -166,7 +170,7 @@ export function RTLProvider({
         }
         return next;
       });
-      setIsLoadingTranslations(false);
+      if (isLoadingActive) setIsLoadingTranslations(false);
     });
 
     return () => { cancelled = true; };
@@ -203,7 +207,7 @@ export function RTLProvider({
     [isControlled, shouldPersist]
   );
 
-  const direction = directionForLocale(activeLocale);
+  const direction = useMemo(() => directionForLocale(activeLocale), [activeLocale]);
 
   const contextValue = useMemo<I18nContextValue>(
     () => ({
