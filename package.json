@@ -1,7 +1,7 @@
 {
   "name": "expo-rtl",
   "version": "1.0.0",
-  "description": "Per-component RTL support for React Native — no restart required",
+  "description": "RTL (right-to-left) support for Expo & React Native — per-component layout flipping, Arabic/Hebrew i18n, NativeWind support, no restart required",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
   "types": "./dist/typescript/index.d.ts",
@@ -27,14 +27,27 @@
   "keywords": [
     "react-native",
     "react",
+    "expo",
     "rtl",
     "right-to-left",
-    "expo",
+    "ltr",
     "i18n",
+    "internationalization",
+    "localization",
+    "l10n",
     "arabic",
     "hebrew",
+    "persian",
+    "urdu",
     "nativewind",
-    "localization"
+    "tailwind",
+    "style-flip",
+    "layout-direction",
+    "bidi",
+    "bidirectional",
+    "translation",
+    "pluralization",
+    "locale"
   ],
   "license": "MIT",
   "repository": {

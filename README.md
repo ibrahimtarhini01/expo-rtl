@@ -1,8 +1,30 @@
 # expo-rtl
 
-Per-component RTL support for React Native — no app restart required.
+**RTL (right-to-left) support for Expo and React Native — per-component, no restart required.**
 
-Drop-in replacements for React Native components that automatically flip styles, layout, and text direction based on a React context. Includes a built-in i18n system with translations, pluralization, locale-aware formatting, auto-detection, persistence, and async loading.
+Add Arabic, Hebrew, and other RTL language support to your Expo or React Native app without restarting. Unlike `I18nManager.forceRTL()`, expo-rtl flips layout **per component** using React context — so you can mix LTR and RTL in the same screen.
+
+22 drop-in replacements for React Native components (`View`, `Text`, `FlatList`, `ScrollView`, etc.) that automatically flip styles, margins, padding, borders, transforms, and text direction. Works with **NativeWind / Tailwind CSS** out of the box.
+
+Includes a full **i18n system**: translations with interpolation and pluralization, locale auto-detection, AsyncStorage persistence, fallback chains (`ar-EG → ar → en`), async loading, and locale-aware `formatNumber` / `formatDate`.
+
+## Demo
+
+| Layout Flipping | i18n & Translations | RTL Animations |
+|:---:|:---:|:---:|
+| ![Layout Demo](demo-layout.gif) | ![i18n Demo](demo-i18n.gif) | ![Animation Demo](demo-animation.gif) |
+| Styles, margins, and flex direction flip automatically | Switch locale live — Arabic, Hebrew, English | translateX and scaleX auto-negate in RTL |
+
+## Why expo-rtl instead of I18nManager?
+
+| | `I18nManager.forceRTL()` | `expo-rtl` |
+|---|---|---|
+| **Granularity** | App-wide only | Per-component (`dir` prop) |
+| **Restart required** | Yes | No |
+| **Mix LTR + RTL** | Not possible | Nested direction overrides |
+| **NativeWind support** | Manual | Automatic |
+| **i18n built-in** | No | Translations, pluralization, formatting |
+| **Style flipping** | Partial (only logical props) | All physical + logical + transforms |
 
 ## Features
 
@@ -151,7 +173,7 @@ function SlideIn() {
 
 Horizontal scroll components automatically start from the correct side in RTL. `contentContainerStyle` is also flipped.
 
-## Style Flipping
+## Automatic Style Flipping for RTL
 
 When direction is RTL, these style properties are automatically transformed:
 
@@ -280,7 +302,7 @@ Shorthand boolean:
 const isRTL = useIsRTL(); // true | false
 ```
 
-## Translations
+## i18n Translations and Pluralization
 
 ### Nested keys (dot notation)
 
@@ -339,7 +361,7 @@ t("typo");              // TypeScript error
 
 In `__DEV__`, a `console.warn` is emitted when a translation key is not found.
 
-## Formatting
+## Locale-Aware Number and Date Formatting
 
 ```tsx
 const { formatNumber, formatDate } = useRTL();
@@ -350,7 +372,7 @@ formatDate(new Date());                              // "3/21/2026" (en) / "٢١
 formatDate(new Date(), { weekday: "long", month: "long", day: "numeric" });
 ```
 
-## Nested Direction Overrides
+## Mixing LTR and RTL in the Same Screen
 
 Override direction for a subtree — all children inherit it:
 
@@ -361,7 +383,7 @@ Override direction for a subtree — all children inherit it:
 </View>
 ```
 
-## NativeWind Integration
+## RTL Support for NativeWind / Tailwind CSS
 
 expo-rtl supports NativeWind v4 out of the box. All className styles are RTL-flipped just like inline styles.
 
@@ -453,7 +475,7 @@ All Tailwind utility classes that map to directional styles are flipped:
 - **Borders**: `border-l-*`/`border-r-*`, `border-s-*`/`border-e-*`, `rounded-l-*`/`rounded-r-*`, `rounded-s-*`/`rounded-e-*`
 - **Alignment**: `items-start`/`items-end`, `self-start`/`self-end` (in vertical layouts)
 
-## Custom Components
+## Adding RTL Support to Custom Components
 
 Wrap any React Native component with RTL support:
 
