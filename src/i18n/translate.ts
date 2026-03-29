@@ -70,12 +70,18 @@ function resolveKey(
  * Resolves a dot-notation key against a nested translation map.
  * "home.page.title" → map.home.page.title
  */
+const keyPartsCache = new Map<string, string[]>();
+
 function getNestedValue(map: TranslationMap, key: string): TranslationValue | undefined {
   // Fast path: direct key lookup (flat translations or key without dots)
   if (key in map) return map[key];
 
-  // Dot-notation traversal
-  const parts = key.split(".");
+  // Dot-notation traversal — cache split results since keys are a finite static set
+  let parts = keyPartsCache.get(key);
+  if (!parts) {
+    parts = key.split(".");
+    keyPartsCache.set(key, parts);
+  }
   let current: TranslationValue = map;
 
   for (const part of parts) {
@@ -86,9 +92,16 @@ function getNestedValue(map: TranslationMap, key: string): TranslationValue | un
   return current;
 }
 
+const pluralRulesCache = new Map<string, Intl.PluralRules>();
+
 function getPluralCategory(locale: string, count: number): string {
   try {
-    return new Intl.PluralRules(locale).select(count);
+    let rules = pluralRulesCache.get(locale);
+    if (!rules) {
+      rules = new Intl.PluralRules(locale);
+      pluralRulesCache.set(locale, rules);
+    }
+    return rules.select(count);
   } catch {
     return count === 1 ? "one" : "other";
   }
