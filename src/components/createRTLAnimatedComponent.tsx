@@ -1,6 +1,7 @@
 import React from "react";
 import { Animated, StyleSheet } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { DirectionProvider } from "../context/DirectionContext";
+import { useRTLDirection } from "../hooks/useRTLDirection";
 import { flipStyle } from "../transform/flipStyle";
 import { NEGATE_TRANSFORMS } from "../transform/propertyMap";
 import type { Direction, DirectionProp } from "../types";
@@ -73,15 +74,7 @@ export function createRTLAnimatedComponent(
   const RTLAnimated = React.forwardRef<unknown, Props>((props, ref) => {
     const { dir, noFlip, style, ...rest } = props;
 
-    const parentDirection = useDirection();
-    const direction: Direction = dir
-      ? dir === "auto"
-        ? parentDirection
-        : dir
-      : parentDirection;
-
-    const shouldFlip = !noFlip && direction === "rtl";
-    const effectiveDirection: Direction = shouldFlip ? "rtl" : "ltr";
+    const { direction, effectiveDirection } = useRTLDirection(dir, noFlip);
     const resolvedStyle = resolveAnimatedStyle(style, effectiveDirection);
 
     const element = React.createElement(AnimatedComponent, {

@@ -1,8 +1,9 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { DirectionProvider } from "../context/DirectionContext";
+import { useRTLDirection } from "../hooks/useRTLDirection";
 import { resolveStyle } from "../transform/resolveStyle";
-import type { Direction, DirectionProp } from "../types";
+import type { DirectionProp } from "../types";
 
 export interface RTLComponentOptions {
   /** Additional style props to transform (e.g. "contentContainerStyle") */
@@ -13,7 +14,6 @@ export interface RTLComponentOptions {
   isTextInput?: boolean;
 }
 
-const EMPTY_STYLES: Record<string, unknown> = {};
 
 /**
  * Factory that wraps any React Native component with RTL support.
@@ -43,16 +43,7 @@ export function createRTLComponent<P extends object>(
   const RTLComponent = React.forwardRef<unknown, Props>((props, ref) => {
     const { dir, noFlip, style, ...restAll } = props as any;
 
-    const parentDirection = useDirection();
-
-    // Resolve effective direction
-    const direction: Direction = React.useMemo(
-      () => (dir ? (dir === "auto" ? parentDirection : dir) : parentDirection),
-      [dir, parentDirection]
-    );
-
-    const effectiveDirection: Direction =
-      !noFlip && direction === "rtl" ? "rtl" : "ltr";
+    const { direction, effectiveDirection } = useRTLDirection(dir, noFlip);
 
     // Transform the main style prop.
     // useMemo avoids re-running StyleSheet.flatten + flipStyle when style/direction
@@ -63,24 +54,18 @@ export function createRTLComponent<P extends object>(
       [style, effectiveDirection]
     );
 
-    // Transform additional style props (e.g. contentContainerStyle).
-    // Build a clean rest object without those props to avoid mutating the spread.
+    // Transform additional style props (e.g. contentContainerStyle) and build
+    // a clean rest object without those props to avoid mutating the spread.
     const rest: Record<string, unknown> = { ...restAll };
-    const extraStyles = React.useMemo(() => {
-      if (!additionalStyleProps) return EMPTY_STYLES;
-      const result: Record<string, unknown> = {};
+    const extraStyles: Record<string, unknown> = {};
+    if (additionalStyleProps) {
       for (const prop of additionalStyleProps) {
         const value = (props as any)[prop];
         if (value != null) {
-          result[prop] = resolveStyle(value as any, effectiveDirection);
+          extraStyles[prop] = resolveStyle(value as any, effectiveDirection);
         }
+        delete rest[prop];
       }
-      return result;
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [effectiveDirection, ...(additionalStyleProps?.map((p) => (props as any)[p]) ?? [])]);
-
-    if (additionalStyleProps) {
-      for (const prop of additionalStyleProps) delete rest[prop];
     }
 
     // For Text: inject writingDirection and default textAlign for proper bidi rendering.

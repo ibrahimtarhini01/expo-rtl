@@ -5,9 +5,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { DirectionProvider } from "../context/DirectionContext";
+import { useRTLDirection } from "../hooks/useRTLDirection";
 import { resolveStyle } from "../transform/resolveStyle";
-import type { Direction, DirectionProp } from "../types";
+import type { DirectionProp } from "../types";
 
 type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; className?: string };
 
@@ -17,15 +18,7 @@ export const ScrollView = React.forwardRef<RNScrollView, Props>(
     const { dir, noFlip, style, contentContainerStyle, horizontal, ...rest } =
       props as any;
 
-    const parentDirection = useDirection();
-    const direction: Direction = dir
-      ? dir === "auto"
-        ? parentDirection
-        : dir
-      : parentDirection;
-
-    const shouldFlip = !noFlip && direction === "rtl";
-    const effectiveDirection: Direction = shouldFlip ? "rtl" : "ltr";
+    const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
     const isRTLHorizontal = horizontal && shouldFlip;
 
     const resolvedStyle = resolveStyle(style, effectiveDirection);

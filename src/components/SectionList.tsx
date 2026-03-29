@@ -3,9 +3,11 @@ import {
   SectionList as RNSectionList,
   type SectionListProps,
 } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { DirectionProvider } from "../context/DirectionContext";
+import { useRTLDirection } from "../hooks/useRTLDirection";
+import { getEffectiveInverted } from "../utils/getEffectiveInverted";
 import { resolveStyle } from "../transform/resolveStyle";
-import type { Direction, DirectionProp } from "../types";
+import type { DirectionProp } from "../types";
 
 type Props<T> = SectionListProps<T> & { dir?: DirectionProp; noFlip?: boolean; className?: string };
 
@@ -21,19 +23,11 @@ function SectionListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNSectionL
     ...rest
   } = props as any;
 
-  const parentDirection = useDirection();
-  const direction: Direction = dir
-    ? dir === "auto"
-      ? parentDirection
-      : dir
-    : parentDirection;
-
-  const shouldFlip = !noFlip && direction === "rtl";
-  const effectiveDirection: Direction = shouldFlip ? "rtl" : "ltr";
+  const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
   const isRTLHorizontal = horizontal && shouldFlip;
 
   // For RTL horizontal, toggle the inverted prop to reverse scroll direction
-  const effectiveInverted = isRTLHorizontal ? !inverted : inverted;
+  const effectiveInverted = getEffectiveInverted(inverted, isRTLHorizontal);
 
   const resolvedStyle = resolveStyle(style, effectiveDirection);
   const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
