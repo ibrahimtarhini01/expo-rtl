@@ -96,8 +96,8 @@
     "source": "src",
     "output": "dist",
     "targets": [
-      "module",
-      "commonjs",
+      ["module", { "esm": true }],
+      ["commonjs", { "esm": true }],
       "typescript"
     ]
   }

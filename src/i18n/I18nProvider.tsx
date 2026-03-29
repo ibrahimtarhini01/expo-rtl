@@ -7,19 +7,37 @@ import { loadPersistedLocale, persistLocale } from "./localeStorage";
 import type { TranslationMap, Translations } from "./types";
 
 /** @internal */
-export interface I18nContextValue {
+export interface I18nStateValue {
   locale: string;
   fallbackChain: string[];
   translations: Translations;
-  setLocale: (locale: string) => void;
   isLocaleReady: boolean;
   isLoadingTranslations: boolean;
 }
 
+/** @internal */
+export interface I18nActionsValue {
+  setLocale: (locale: string) => void;
+}
+
+/** @internal — merged shape returned by useI18nContext */
+export interface I18nContextValue extends I18nStateValue, I18nActionsValue {}
+
 const UNSET = Symbol("I18nContext not provided");
 
-/** @internal */
-export const I18nContext = createContext<I18nContextValue | typeof UNSET>(UNSET);
+/**
+ * Stable context — only changes when setLocale identity changes (almost never).
+ * Components that only need setLocale can read this and skip re-renders caused
+ * by locale/translation state updates.
+ * @internal
+ */
+export const I18nActionsContext = createContext<I18nActionsValue | typeof UNSET>(UNSET);
+
+/**
+ * Dynamic context — updates on locale and translation changes.
+ * @internal
+ */
+export const I18nStateContext = createContext<I18nStateValue | typeof UNSET>(UNSET);
 
 export interface RTLProviderProps {
   /** Controlled locale — app manages state externally */
@@ -160,13 +178,15 @@ export function RTLProvider({
       )
     ).then((results) => {
       if (cancelled) return;
+      // Mutate the ref outside the setState updater — updaters must be pure
+      // (React may call them more than once in Strict Mode).
+      for (const { loc, map } of results) {
+        if (map) loadedRef.current.add(loc);
+      }
       setAsyncTranslations((prev) => {
         const next = { ...prev };
         for (const { loc, map } of results) {
-          if (map) {
-            next[loc] = map;
-            loadedRef.current.add(loc);
-          }
+          if (map) next[loc] = map;
         }
         return next;
       });
@@ -209,33 +229,47 @@ export function RTLProvider({
 
   const direction = useMemo(() => directionForLocale(activeLocale), [activeLocale]);
 
-  const contextValue = useMemo<I18nContextValue>(
+  // Stable context value — setLocale identity only changes when isControlled/shouldPersist
+  // changes, which is extremely rare. Components reading only this context are immune
+  // to re-renders caused by locale/translation state updates.
+  const actionsValue = useMemo<I18nActionsValue>(
+    () => ({ setLocale }),
+    [setLocale]
+  );
+
+  // Dynamic context value — updates on locale and translation changes.
+  const stateValue = useMemo<I18nStateValue>(
     () => ({
       locale: activeLocale,
       fallbackChain,
       translations: mergedTranslations,
-      setLocale,
       isLocaleReady,
       isLoadingTranslations,
     }),
-    [activeLocale, fallbackChain, mergedTranslations, setLocale, isLocaleReady, isLoadingTranslations]
+    [activeLocale, fallbackChain, mergedTranslations, isLocaleReady, isLoadingTranslations]
   );
 
   const content =
     isLoadingTranslations && loadingFallback != null ? loadingFallback : children;
 
   return React.createElement(
-    I18nContext.Provider,
-    { value: contextValue },
-    React.createElement(DirectionProvider, { dir: direction, children: content })
+    I18nActionsContext.Provider,
+    { value: actionsValue },
+    React.createElement(
+      I18nStateContext.Provider,
+      { value: stateValue },
+      React.createElement(DirectionProvider, { dir: direction, children: content })
+    )
   );
 }
 
 /**
- * Returns the i18n context if available, or undefined if not inside an RTLProvider.
+ * Returns the merged i18n context if available, or undefined if not inside an RTLProvider.
  * @internal — used by useRTL
  */
 export function useI18nContext(): I18nContextValue | undefined {
-  const value = useContext(I18nContext);
-  return value === UNSET ? undefined : value;
+  const state = useContext(I18nStateContext);
+  const actions = useContext(I18nActionsContext);
+  if (state === UNSET || actions === UNSET) return undefined;
+  return useMemo(() => ({ ...state, ...actions }), [state, actions]);
 }

@@ -9,7 +9,7 @@
 export function formatNumber(
   value: number,
   locale: string,
-  options?: Intl.NumberFormatOptions
+  options?: Intl.NumberFormatOptions,
 ): string {
   try {
     return new Intl.NumberFormat(locale, options).format(value);
@@ -24,12 +24,12 @@ export function formatNumber(
  *
  * @example
  * formatDate(new Date(), "en")    // "3/21/2026"
- * formatDate(new Date(), "ar-EG") // "٢١‏/٣‏/٢٠٢٦"
+ * formatDate(new Date(), "ar-EG") // "٢١/٣/٢٠٢٦"
  */
 export function formatDate(
   value: Date,
   locale: string,
-  options?: Intl.DateTimeFormatOptions
+  options?: Intl.DateTimeFormatOptions,
 ): string {
   try {
     return new Intl.DateTimeFormat(locale, options).format(value);
