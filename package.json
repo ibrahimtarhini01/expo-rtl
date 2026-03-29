@@ -1,6 +1,6 @@
 {
   "name": "expo-rtl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "RTL (right-to-left) support for Expo & React Native — per-component layout flipping, Arabic/Hebrew i18n, NativeWind support, no restart required",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
