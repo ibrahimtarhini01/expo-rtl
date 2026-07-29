@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0] - 2026-07-29
+
+### Added
+
+- **Uniwind support** via a new `expo-rtl/uniwind` entry point. Uniwind has no
+  global registration API like NativeWind's `cssInterop()`, so this entry
+  exports all 22 components pre-wrapped with `withUniwind()`:
+
+  ```tsx
+  import { View, Text, ScrollView } from "expo-rtl/uniwind";
+  ```
+
+  `className`, `contentContainerClassName`, `columnWrapperClassName`, and
+  `imageClassName` (ImageBackground — exclusive to this entry) all resolve to
+  styles and are flipped for RTL exactly like inline styles.
+- `uniwind` added as an optional peer dependency (`>=1`).
+
+### Fixed
+
+- The Uniwind wrappers strip raw `className`/`*ClassName` props before they
+  reach the underlying components. Without this, Uniwind's Metro resolver —
+  which rewrites `react-native` imports to its own patched primitives — would
+  resolve the same `className` a second time unflipped, causing swapped
+  logical properties (e.g. `ms-4`) to apply on both sides at once.
+
+## [1.0.1] - 2026-07
+
+### Changed
+
+- README: demo GIFs, expanded docs, SEO-friendly package metadata.
+
+## [1.0.0] - 2026-07
+
+### Added
+
+- Initial stable release: 22 RTL-aware components, per-component direction
+  flipping via React context (no `I18nManager`, no restart), full i18n system
+  (translations, pluralization, interpolation, fallback chains, locale
+  detection and persistence, async translation loading), NativeWind support
+  via `expo-rtl/nativewind`, `react-native-builder-bob` build pipeline.
+
+### Changed
+
+- Performance: memoized style transforms, cached `Intl.PluralRules` instances
+  and dot-notation key splits, split i18n context into stable/dynamic parts.
+
+[1.1.0]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/ibrahimtarhini01/expo-rtl/releases/tag/v1.0.0
