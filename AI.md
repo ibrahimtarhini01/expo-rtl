@@ -48,7 +48,10 @@ expo-rtl/src/
 │   └── resolveStyle.ts         # Flatten + flip (no-op for LTR)
 ├── hooks/
 │   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
-│   └── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
+│   ├── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
+│   └── useRTLDirection.ts      # Internal: resolves dir prop + noFlip + inherited direction (shared by all components)
+├── utils/
+│   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal FlatList/SectionList in RTL
 ├── i18n/
 │   ├── I18nProvider.tsx        # RTLProvider — controlled/uncontrolled locale, persistence, async loading
 │   ├── index.ts                # i18n-only entry point (expo-rtl/i18n)
@@ -60,9 +63,11 @@ expo-rtl/src/
 │   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
 │   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
 │   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
-└── nativewind/
-    ├── interop.ts              # cssInterop() registration for all 22 components
-    └── css-interop.d.ts        # Type declaration for react-native-css-interop
+├── nativewind/
+│   ├── interop.ts              # cssInterop() registration for all 22 components
+│   └── css-interop.d.ts        # Type declaration for react-native-css-interop
+└── uniwind/
+    └── index.tsx                # Exports pre-wrapped, Uniwind-enabled versions of all 22 components
 ```
 
 ## Key design decisions
@@ -77,7 +82,7 @@ expo-rtl/src/
 ### createRTLComponent is the central factory
 
 Most components are one-liners: `createRTLComponent(RNView)`. The factory:
-1. Reads direction from context
+1. Resolves direction via the shared `useRTLDirection()` hook (handles the `dir` prop, `noFlip`, and context inheritance)
 2. Flips the `style` prop via `resolveStyle()`
 3. Optionally flips `additionalStyleProps` (e.g. `contentContainerStyle`)
 4. For `isTextLike`: injects `writingDirection` and default `textAlign` into style
@@ -188,6 +193,24 @@ The flow:
 
 All className-generated styles are flipped exactly the same as inline styles, including logical properties (`ms-*`, `me-*`, etc.) which are critical since NativeWind/Tailwind uses them.
 
+### Uniwind integration
+
+`expo-rtl/uniwind` (`src/uniwind/index.tsx`) is a different integration *model* from NativeWind, because Uniwind has no global registration API. Instead of a side-effect import that patches existing components, `expo-rtl/uniwind` **exports its own pre-wrapped copies** of all 22 components, built at module load time with `withUniwind()` from the `uniwind` package. Apps import from `expo-rtl/uniwind` instead of `expo-rtl`:
+
+```tsx
+import { View, Text } from "expo-rtl/uniwind";
+```
+
+Each wrapped component is built as:
+1. A thin inner function component that renders the plain expo-rtl component (`../components/View`, etc.) with `className`/`*ClassName` props stripped from its props
+2. `withUniwind(innerComponent)` (auto mapping mode — no per-component config) wrapping that, which resolves `className`/`contentContainerClassName`/`imageClassName`/etc. into `style`-ish props based on naming convention alone (`isClassProperty`/`classToStyle` in uniwind's `withUniwindUtils`), then forwards everything (original props + resolved style props) to the inner component
+
+The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinary `style`/`contentContainerStyle`/etc. prop, which `resolveStyle()`/`flipStyle()` then flips for RTL exactly like inline styles — same as the NativeWind flow.
+
+**Why `className` must be stripped before it reaches the plain component:** Uniwind's Metro resolver globally rewrites `import ... from "react-native"` to Uniwind's own patched components (`uniwind/components/*`), for *any* file that isn't inside `react-native` itself — including expo-rtl's own component files. If a raw `className` prop passed through unchanged, the (transparently patched) underlying RN primitive inside e.g. `src/components/ScrollView.tsx` would resolve that same `className` a second time, producing an *unflipped* style. For swapped logical properties (`marginStart`/`marginEnd`) the two resolutions don't even land on the same key, so both would apply simultaneously instead of one overriding the other. Stripping `className`/`*ClassName` in the inner wrapper (`omitClassNameProps` in `src/uniwind/index.tsx`) avoids this.
+
+`FlatList` and `SectionList` are generic (`<T>`) components implemented as hand-typed `forwardRef` casts (not `createRTLComponent`), so they're wrapped the same way at runtime but get a hand-written generic type signature instead of flowing through `withUniwind`'s automatic prop-type inference. `Button` has no `style` prop and is re-exported unwrapped.
+
 ## Entry points
 
 | Import path | Use case |
@@ -195,6 +218,7 @@ All className-generated styles are flipped exactly the same as inline styles, in
 | `expo-rtl` | Full library — 22 components, hooks, i18n, utilities, types, factories |
 | `expo-rtl/i18n` | i18n only — RTLProvider, useRTL, formatting, detection, no components |
 | `expo-rtl/nativewind` | Side-effect import — registers cssInterop for all 22 components |
+| `expo-rtl/uniwind` | Exports pre-wrapped, Uniwind-enabled versions of all 22 components (not a side-effect import) |
 
 ## Component inventory (22 components)
 
@@ -294,11 +318,13 @@ Located at `../test-app/`. Contains 5 tabs with 68 test scenarios covering:
 - **i18n tab (20-25, 39-45, 52-53)**: useRTL hook, translations, interpolation, pluralization, number/date formatting, nested keys, auth translations, error messages, shopping cart, relative time, mixed bidi text, locale-aware formatting, missing key warnings, provider status (isLocaleReady/isLoadingTranslations), fallback chain info
 - **NativeWind tab (46-68)**: All 22 components with className — flex row, padding/margin, text alignment, card layout, TextInput, Pressable buttons, notification list, mixed className+style, TouchableOpacity, TouchableHighlight, horizontal FlatList, SectionList, Switch rows, ActivityIndicator, ImageBackground overlay, logical start/end classes, noFlip with className, chat bubbles, settings list (mixed touchables), horizontal ScrollView, product card grid, Button, RefreshControl
 
+A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/uniwind`) instead. It's a standalone single-screen Expo app (no react-navigation) with 22 numbered scenarios (U1-U22) covering the same kind of ground as the NativeWind tab above — plus `imageClassName` on `ImageBackground`, which is unique to the Uniwind entry (Uniwind's auto `*ClassName -> *Style` mapping resolves it for free; the NativeWind entry only maps the outer `className`). It's separate from `../test-app/` because Uniwind (tailwindcss >=4, its own Metro resolver via `withUniwindConfig`) and NativeWind (tailwindcss 3.4, `withNativeWind` Metro plugin, `nativewind/babel` + `jsxImportSource`) can't coexist in one app's Metro/Babel config. See `../test-app-uniwind/CLAUDE.md` for setup details and the full scenario inventory.
+
 ## Dependencies
 
 - **Peer**: `react >= 18`, `react-native >= 0.72`
-- **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`
-- **Dev**: `@types/react`, `typescript`
+- **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`, `uniwind >= 1`
+- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package)
 - **Runtime**: Zero dependencies. Everything uses React Native and browser `Intl` APIs (supported by Hermes).
 
 ## How to add a new wrapped component
@@ -311,6 +337,7 @@ Located at `../test-app/`. Contains 5 tabs with 68 test scenarios covering:
    ```
 2. Export from `src/index.ts`
 3. If NativeWind support is needed, add `cssInterop()` call in `src/nativewind/interop.ts`
+4. If Uniwind support is needed, add `export const MyComponent = withRTLUniwind(RTLMyComponent);` in `src/uniwind/index.tsx` (see the `withRTLUniwind` helper there; generic components like `FlatList`/`SectionList` need the hand-typed pattern instead)
 
 ## How to add a new RTL language
 

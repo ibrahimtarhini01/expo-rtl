@@ -1,7 +1,7 @@
 {
   "name": "expo-rtl",
-  "version": "1.0.1",
-  "description": "RTL (right-to-left) support for Expo & React Native — per-component layout flipping, Arabic/Hebrew i18n, NativeWind support, no restart required",
+  "version": "1.1.0",
+  "description": "RTL (right-to-left) support for Expo & React Native — per-component layout flipping, Arabic/Hebrew i18n, NativeWind & Uniwind support, no restart required",
   "main": "./dist/commonjs/index.js",
   "module": "./dist/module/index.js",
   "types": "./dist/typescript/index.d.ts",
@@ -20,6 +20,11 @@
       "types": "./dist/typescript/nativewind/interop.d.ts",
       "import": "./dist/module/nativewind/interop.js",
       "require": "./dist/commonjs/nativewind/interop.js"
+    },
+    "./uniwind": {
+      "types": "./dist/typescript/uniwind/index.d.ts",
+      "import": "./dist/module/uniwind/index.js",
+      "require": "./dist/commonjs/uniwind/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -40,6 +45,7 @@
     "persian",
     "urdu",
     "nativewind",
+    "uniwind",
     "tailwind",
     "style-flip",
     "layout-direction",
@@ -79,6 +85,7 @@
     "react-native": ">=0.72",
     "nativewind": ">=4",
     "react-native-css-interop": ">=0.1",
+    "uniwind": ">=1",
     "react-native-safe-area-context": ">=4",
     "expo-localization": ">=14",
     "@react-native-async-storage/async-storage": ">=1"
@@ -88,6 +95,9 @@
       "optional": true
     },
     "react-native-css-interop": {
+      "optional": true
+    },
+    "uniwind": {
       "optional": true
     },
     "react-native-safe-area-context": {
@@ -108,7 +118,8 @@
     "react-native": "^0.81.0",
     "react-native-builder-bob": "^0.35.0",
     "react-native-safe-area-context": "^5.7.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "uniwind": "^1.10.0"
   },
   "react-native-builder-bob": {
     "source": "src",

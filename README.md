@@ -4,7 +4,7 @@
 
 Add Arabic, Hebrew, and other RTL language support to your Expo or React Native app without restarting. Unlike `I18nManager.forceRTL()`, expo-rtl flips layout **per component** using React context — so you can mix LTR and RTL in the same screen.
 
-22 drop-in replacements for React Native components (`View`, `Text`, `FlatList`, `ScrollView`, etc.) that automatically flip styles, margins, padding, borders, transforms, and text direction. Works with **NativeWind / Tailwind CSS** out of the box.
+22 drop-in replacements for React Native components (`View`, `Text`, `FlatList`, `ScrollView`, etc.) that automatically flip styles, margins, padding, borders, transforms, and text direction. Works with **NativeWind** and **Uniwind** (Tailwind CSS for React Native) out of the box.
 
 Includes a full **i18n system**: translations with interpolation and pluralization, locale auto-detection, AsyncStorage persistence, fallback chains (`ar-EG → ar → en`), async loading, and locale-aware `formatNumber` / `formatDate`.
 
@@ -41,6 +41,7 @@ Includes a full **i18n system**: translations with interpolation and pluralizati
 - **Locale-aware formatting** — `formatNumber()` and `formatDate()` powered by `Intl`
 - **Type-safe translations** — autocomplete on `t()` keys via `TranslationKeys<typeof translations>`
 - **NativeWind support** — optional `className` interop with full RTL flipping
+- **Uniwind support** — optional pre-wrapped `className`-aware components (`expo-rtl/uniwind`) with full RTL flipping
 - **Animated components** — factory for RTL-aware animated components with auto-negated translateX/scaleX
 
 ## Installation
@@ -58,6 +59,7 @@ npm install react-native-safe-area-context  # for SafeAreaView
 npm install expo-localization               # for auto-detecting device locale
 npm install @react-native-async-storage/async-storage  # for persisting locale
 npm install nativewind react-native-css-interop  # for NativeWind v4
+npm install uniwind tailwindcss                  # for Uniwind
 ```
 
 ## Quick Start
@@ -475,6 +477,51 @@ All Tailwind utility classes that map to directional styles are flipped:
 - **Borders**: `border-l-*`/`border-r-*`, `border-s-*`/`border-e-*`, `rounded-l-*`/`rounded-r-*`, `rounded-s-*`/`rounded-e-*`
 - **Alignment**: `items-start`/`items-end`, `self-start`/`self-end` (in vertical layouts)
 
+## RTL Support for Uniwind
+
+expo-rtl also ships pre-wrapped, RTL-aware components for [Uniwind](https://uniwind.dev), the Tailwind bindings from the Unistyles authors. `className` styles are flipped for RTL exactly like the NativeWind integration.
+
+### Setup
+
+1. Install Uniwind (see [uniwind.dev](https://uniwind.dev) for the full setup, including `metro.config.js` and `global.css`):
+
+```bash
+npm install uniwind tailwindcss
+```
+
+2. Unlike NativeWind, Uniwind has no global component registration API (`cssInterop`) — it patches core React Native components directly and provides a `withUniwind()` HOC for third-party ones. Because of that, **`expo-rtl/uniwind` is not a side-effect import**. Import components from it directly instead of from `expo-rtl`:
+
+```tsx
+import { View, Text, Image, Pressable } from "expo-rtl/uniwind";
+
+// All className styles flip in RTL automatically
+<View className="flex-row gap-4 pl-4">
+  <Image flip source={chevron} className="w-4 h-4" />
+  <Text className="text-left flex-1">Flips to right in RTL</Text>
+</View>
+
+// Logical classes work too (ms-*, me-*, ps-*, pe-*, start-*, end-*)
+<View className="ms-4 pe-2">
+  <Text className="text-start">Uses logical start/end</Text>
+</View>
+```
+
+Every hook, provider, and non-visual export (`RTLProvider`, `useRTL`, `DirectionProvider`, i18n, etc.) still comes from the main `expo-rtl` package — only the 22 components have Uniwind-enabled counterparts under `expo-rtl/uniwind`.
+
+### Extra `*ClassName` props
+
+Uniwind auto-maps any prop ending in `ClassName` to its `*Style` counterpart, so in addition to `className`, these components also accept:
+
+| Component(s) | Extra prop | Resolves to |
+|---|---|---|
+| `ScrollView`, `FlatList`, `SectionList`, `VirtualizedList`, `KeyboardAvoidingView` | `contentContainerClassName` | `contentContainerStyle` |
+| `FlatList` | `columnWrapperClassName` | `columnWrapperStyle` |
+| `ImageBackground` | `imageClassName` | `imageStyle` |
+
+All of these are flipped for RTL the same way their `style`-prop equivalents are.
+
+> **Note:** `Button` has no `style` prop, so `expo-rtl/uniwind` re-exports it unwrapped — it's included only so the import surface stays consistent with `expo-rtl`.
+
 ## Adding RTL Support to Custom Components
 
 Wrap any React Native component with RTL support:
@@ -534,6 +581,10 @@ Subset: `RTLProvider`, `useRTL`, `useIsRTL`, `directionForLocale`, `detectDevice
 ### Exports from `"expo-rtl/nativewind"`
 
 Side-effect import — registers `cssInterop` for all 22 components.
+
+### Exports from `"expo-rtl/uniwind"`
+
+Not a side-effect import — exports pre-wrapped, Uniwind-enabled versions of all 22 components (`View`, `Text`, `ScrollView`, etc.), each accepting `className` and the relevant `*ClassName` props. `Button` is re-exported unwrapped.
 
 ## License
 
