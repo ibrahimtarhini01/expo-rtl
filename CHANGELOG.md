@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Jest test suite (120 tests) covering style flipping, i18n helpers and
+  component behavior, including the TextInput `writingDirection` and Uniwind
+  `className`-stripping rules.
+- GitHub Actions CI: build, typecheck, tests and package check on pushes to
+  `main` and on pull requests.
+
+No behavior changes to the published package.
+
 ## [1.1.0] - 2026-07-29
 
 ### Added

@@ -13,7 +13,8 @@ const HORIZONTAL_FLEX = new Set(["row", "row-reverse"]);
  * - Flips directional string values (flexDirection, textAlign, etc.)
  * - Flips alignItems/alignSelf only in vertical (column) layouts
  * - Negates translateX and scaleX in transforms
- * - Leaves logical properties (marginStart, paddingEnd, etc.) untouched
+ * - Swaps logical start/end properties too (marginStart, paddingEnd, etc.),
+ *   because I18nManager stays LTR and RN would otherwise resolve them as LTR
  *
  * Returns a new object — never mutates the input.
  */
