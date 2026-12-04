@@ -1,17 +1,20 @@
-import { buildFallbackChain } from "../../src/i18n/buildFallbackChain";
-import { formatDate, formatNumber } from "../../src/i18n/formatting";
+import {
+  buildFallbackChain,
+  directionForLocale,
+  formatDate,
+  formatNumber,
+} from "../../src";
 import { interpolate } from "../../src/i18n/interpolate";
-import { directionForLocale } from "../../src/i18n/localeDirection";
 import { getEffectiveInverted } from "../../src/utils/getEffectiveInverted";
 
 describe("buildFallbackChain", () => {
-  it.each([
+  it.each<[string, string | string[] | undefined, string[]]>([
     ["ar-EG", "en", ["ar-EG", "ar", "en"]],
     ["zh-Hant-TW", ["en"], ["zh-Hant-TW", "zh-Hant", "zh", "en"]],
     ["en", undefined, ["en"]],
     ["en", ["fr", "de"], ["en", "fr", "de"]],
-  ] as const)("%s + %j -> %j", (locale, fb, expected) => {
-    expect(buildFallbackChain(locale, fb as any)).toEqual(expected);
+  ])("%s + %j -> %j", (locale, fb, expected) => {
+    expect(buildFallbackChain(locale, fb)).toEqual(expected);
   });
 
   it("de-duplicates fallbacks already in the chain", () => {

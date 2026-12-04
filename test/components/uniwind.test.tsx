@@ -1,6 +1,5 @@
 import React from "react";
-import { StyleSheet } from "react-native";
-import { render, screen } from "@testing-library/react-native";
+import { screen } from "@testing-library/react-native";
 
 /**
  * Minimal stand-in for Uniwind's `withUniwind()` in auto mode: resolves
@@ -32,44 +31,25 @@ jest.mock("uniwind", () => {
   };
 });
 
-import { DirectionProvider } from "../../src";
 import { ScrollView, View } from "../../src/uniwind";
+import { renderInDir, styleOf } from "../helpers";
 
 describe("expo-rtl/uniwind", () => {
-  it("resolves className then flips it for RTL", () => {
-    render(
-      <DirectionProvider dir="rtl">
-        <View testID="v" className="ms-4" />
-      </DirectionProvider>
-    );
-    expect(StyleSheet.flatten(screen.getByTestId("v").props.style)).toEqual({
-      marginEnd: 16,
-    });
-  });
-
   // Uniwind's Metro resolver patches react-native primitives to understand
   // className themselves. If the raw className reached them, it would be
   // resolved a second time, unflipped, and marginStart + marginEnd would
   // both apply.
-  it("strips className before it reaches the underlying component", () => {
-    render(
-      <DirectionProvider dir="rtl">
-        <View testID="v" className="ms-4" />
-      </DirectionProvider>
-    );
+  it("resolves className, flips it for RTL and strips the raw prop", () => {
+    renderInDir("rtl", <View testID="v" className="ms-4" />);
+    expect(styleOf("v")).toEqual({ marginEnd: 16 });
     expect(screen.getByTestId("v").props).not.toHaveProperty("className");
   });
 
   it("strips and flips *ClassName props too", () => {
-    render(
-      <DirectionProvider dir="rtl">
-        <ScrollView testID="s" contentContainerClassName="pe-2" />
-      </DirectionProvider>
+    renderInDir("rtl", <ScrollView testID="s" contentContainerClassName="pe-2" />);
+    expect(screen.getByTestId("s").props).not.toHaveProperty(
+      "contentContainerClassName"
     );
-    const props = screen.getByTestId("s").props;
-    expect(props).not.toHaveProperty("contentContainerClassName");
-    expect(StyleSheet.flatten(props.contentContainerStyle)).toEqual({
-      paddingStart: 8,
-    });
+    expect(styleOf("s", "contentContainerStyle")).toEqual({ paddingStart: 8 });
   });
 });

@@ -1,4 +1,4 @@
-import { flipStyle } from "../../src/transform/flipStyle";
+import { flipStyle } from "../../src";
 import {
   CROSS_AXIS_FLIP,
   PROPERTY_SWAP,
@@ -24,7 +24,10 @@ describe("propertyMap tables", () => {
 });
 
 describe("flipStyle", () => {
-  describe("physical property swaps", () => {
+  // Logical start/end props are swapped too: I18nManager stays LTR in apps
+  // using expo-rtl, so RN would otherwise resolve them as LTR (NativeWind
+  // ms-*, pe-*, start-* depend on this).
+  describe("property swaps", () => {
     it.each([
       ["marginLeft", "marginRight"],
       ["paddingLeft", "paddingRight"],
@@ -33,6 +36,13 @@ describe("flipStyle", () => {
       ["borderTopLeftRadius", "borderTopRightRadius"],
       ["borderBottomLeftRadius", "borderBottomRightRadius"],
       ["left", "right"],
+      ["marginStart", "marginEnd"],
+      ["paddingStart", "paddingEnd"],
+      ["borderStartWidth", "borderEndWidth"],
+      ["borderStartColor", "borderEndColor"],
+      ["borderTopStartRadius", "borderTopEndRadius"],
+      ["borderBottomStartRadius", "borderBottomEndRadius"],
+      ["start", "end"],
     ])("%s <-> %s", (a, b) => {
       expect(flipStyle({ [a]: 1 } as any)).toEqual({ [b]: 1 });
       expect(flipStyle({ [b]: 2 } as any)).toEqual({ [a]: 2 });
@@ -43,24 +53,6 @@ describe("flipStyle", () => {
         marginRight: 4,
         marginLeft: 16,
       });
-    });
-  });
-
-  // I18nManager is always LTR in apps using expo-rtl, so RN would resolve
-  // logical props as LTR. They MUST be swapped manually (NativeWind ms-*, pe-*,
-  // start-* depend on this).
-  describe("logical property swaps", () => {
-    it.each([
-      ["marginStart", "marginEnd"],
-      ["paddingStart", "paddingEnd"],
-      ["borderStartWidth", "borderEndWidth"],
-      ["borderStartColor", "borderEndColor"],
-      ["borderTopStartRadius", "borderTopEndRadius"],
-      ["borderBottomStartRadius", "borderBottomEndRadius"],
-      ["start", "end"],
-    ])("%s <-> %s", (a, b) => {
-      expect(flipStyle({ [a]: 8 } as any)).toEqual({ [b]: 8 });
-      expect(flipStyle({ [b]: 9 } as any)).toEqual({ [a]: 9 });
     });
   });
 

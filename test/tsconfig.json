@@ -2,10 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "rootDir": "..",
-    "noEmit": true,
-    "declaration": false,
-    "declarationMap": false,
-    "types": ["jest", "react-native"]
+    "types": ["jest"]
   },
   "include": ["../src", "."]
 }

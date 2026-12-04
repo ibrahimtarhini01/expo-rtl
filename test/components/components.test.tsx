@@ -1,5 +1,4 @@
 import React from "react";
-import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import {
   DirectionProvider,
@@ -9,26 +8,20 @@ import {
   View,
   useDirection,
 } from "../../src";
-
-const styleOf = (testID: string) =>
-  StyleSheet.flatten(screen.getByTestId(testID).props.style) ?? {};
-
-const inDir = (dir: "ltr" | "rtl", el: React.ReactElement) =>
-  render(<DirectionProvider dir={dir}>{el}</DirectionProvider>);
+import type { DirectionProviderProps } from "../../src/context/DirectionContext";
+import { renderInDir, styleOf } from "../helpers";
 
 describe("View", () => {
-  it("flips styles in RTL", () => {
-    inDir("rtl", <View testID="v" style={{ marginLeft: 4, flexDirection: "row" }} />);
-    expect(styleOf("v")).toEqual({ marginRight: 4, flexDirection: "row-reverse" });
-  });
-
-  it("leaves styles alone in LTR", () => {
-    inDir("ltr", <View testID="v" style={{ marginLeft: 4, flexDirection: "row" }} />);
-    expect(styleOf("v")).toEqual({ marginLeft: 4, flexDirection: "row" });
+  it.each([
+    ["rtl", { marginRight: 4, flexDirection: "row-reverse" }],
+    ["ltr", { marginLeft: 4, flexDirection: "row" }],
+  ] as const)("styles in %s", (dir, expected) => {
+    renderInDir(dir, <View testID="v" style={{ marginLeft: 4, flexDirection: "row" }} />);
+    expect(styleOf("v")).toEqual(expected);
   });
 
   it("noFlip opts this component out, but not its children", () => {
-    inDir(
+    renderInDir(
       "rtl",
       <View testID="parent" noFlip style={{ paddingLeft: 1 }}>
         <View testID="child" style={{ paddingLeft: 2 }} />
@@ -39,7 +32,7 @@ describe("View", () => {
   });
 
   it("dir prop overrides the inherited direction for the subtree", () => {
-    inDir(
+    renderInDir(
       "rtl",
       <View testID="outer" style={{ left: 1 }}>
         <View testID="ltrBox" dir="ltr" style={{ left: 2 }}>
@@ -53,7 +46,7 @@ describe("View", () => {
   });
 
   it("does not forward dir/noFlip to the native view", () => {
-    inDir("rtl", <View testID="v" dir="rtl" noFlip />);
+    renderInDir("rtl", <View testID="v" dir="rtl" noFlip />);
     const props = screen.getByTestId("v").props;
     expect(props).not.toHaveProperty("dir");
     expect(props).not.toHaveProperty("noFlip");
@@ -62,23 +55,21 @@ describe("View", () => {
 
 describe("DirectionProvider", () => {
   const Probe = () => <Text testID="probe">{useDirection()}</Text>;
-
-  it("resolves direction from lang", () => {
+  const probeDirection = (props: Omit<DirectionProviderProps, "children">) => {
     render(
-      <DirectionProvider lang="ar-EG">
+      <DirectionProvider {...props}>
         <Probe />
       </DirectionProvider>
     );
-    expect(screen.getByTestId("probe")).toHaveTextContent("rtl");
+    return screen.getByTestId("probe");
+  };
+
+  it("resolves direction from lang", () => {
+    expect(probeDirection({ lang: "ar-EG" })).toHaveTextContent("rtl");
   });
 
   it("dir takes precedence over lang", () => {
-    render(
-      <DirectionProvider dir="ltr" lang="ar">
-        <Probe />
-      </DirectionProvider>
-    );
-    expect(screen.getByTestId("probe")).toHaveTextContent("ltr");
+    expect(probeDirection({ dir: "ltr", lang: "ar" })).toHaveTextContent("ltr");
   });
 
   it("nested providers override the parent; bare providers inherit", () => {
@@ -95,23 +86,22 @@ describe("DirectionProvider", () => {
   it("useDirection throws outside a provider", () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     expect(() => render(<Probe />)).toThrow(/No DirectionProvider found/);
-    (console.error as jest.Mock).mockRestore();
   });
 });
 
 describe("Text", () => {
   it("injects writingDirection and a default textAlign", () => {
-    inDir("rtl", <Text testID="t">مرحبا</Text>);
+    renderInDir("rtl", <Text testID="t">مرحبا</Text>);
     expect(styleOf("t")).toEqual({ writingDirection: "rtl", textAlign: "right" });
   });
 
   it("keeps an explicit textAlign (flipped)", () => {
-    inDir("rtl", <Text testID="t" style={{ textAlign: "left" }}>x</Text>);
+    renderInDir("rtl", <Text testID="t" style={{ textAlign: "left" }}>x</Text>);
     expect(styleOf("t")).toEqual({ writingDirection: "rtl", textAlign: "right" });
   });
 
   it("uses LTR defaults in LTR", () => {
-    inDir("ltr", <Text testID="t">hi</Text>);
+    renderInDir("ltr", <Text testID="t">hi</Text>);
     expect(styleOf("t")).toEqual({ writingDirection: "ltr", textAlign: "left" });
   });
 });
@@ -120,33 +110,29 @@ describe("TextInput", () => {
   // Changing writingDirection at runtime on a native TextInput makes its text
   // disappear until refocus, so it must never be set.
   it.each(["ltr", "rtl"] as const)("never receives writingDirection (%s)", (dir) => {
-    inDir(dir, <TextInput testID="i" style={{ marginLeft: 2 }} />);
+    renderInDir(dir, <TextInput testID="i" style={{ marginLeft: 2 }} />);
     expect(styleOf("i")).not.toHaveProperty("writingDirection");
   });
 
   it("still gets a direction-aware default textAlign", () => {
-    inDir("rtl", <TextInput testID="i" />);
+    renderInDir("rtl", <TextInput testID="i" />);
     expect(styleOf("i")).toEqual({ textAlign: "right" });
   });
 });
 
 describe("ScrollView", () => {
-  it("reverses horizontal content in RTL", () => {
-    inDir(
+  it.each([
+    [true, { paddingRight: 8, flexDirection: "row-reverse" }],
+    [false, { paddingRight: 8 }],
+  ])("horizontal=%s: reverses content only when horizontal", (horizontal, expected) => {
+    renderInDir(
       "rtl",
-      <ScrollView testID="s" horizontal contentContainerStyle={{ paddingLeft: 8 }} />
+      <ScrollView
+        testID="s"
+        horizontal={horizontal}
+        contentContainerStyle={{ paddingLeft: 8 }}
+      />
     );
-    const content = StyleSheet.flatten(
-      screen.getByTestId("s").props.contentContainerStyle
-    );
-    expect(content).toEqual({ paddingRight: 8, flexDirection: "row-reverse" });
-  });
-
-  it("does not reverse vertical content", () => {
-    inDir("rtl", <ScrollView testID="s" contentContainerStyle={{ paddingLeft: 8 }} />);
-    const content = StyleSheet.flatten(
-      screen.getByTestId("s").props.contentContainerStyle
-    );
-    expect(content).toEqual({ paddingRight: 8 });
+    expect(styleOf("s", "contentContainerStyle")).toEqual(expected);
   });
 });

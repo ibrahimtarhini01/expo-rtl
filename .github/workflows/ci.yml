@@ -29,5 +29,6 @@ jobs:
       - name: Test
         run: npm test -- --ci
 
+      # --ignore-scripts: dist/ was already built by `npm ci` above.
       - name: Check the published package contents
-        run: npm pack --dry-run
+        run: npm pack --dry-run --ignore-scripts

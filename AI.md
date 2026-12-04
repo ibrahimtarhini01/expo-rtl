@@ -317,7 +317,7 @@ Logical (swapped because I18nManager is always LTR):
 - `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
 - `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView, and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
-Babel for Jest is configured inline in `jest.config.js`, so bob's build is unaffected. `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
+Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
 
 ## Test app
 

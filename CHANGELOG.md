@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Jest test suite (120 tests) covering style flipping, i18n helpers and
+- Jest test suite (119 tests) covering style flipping, i18n helpers and
   component behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.
 - GitHub Actions CI: build, typecheck, tests and package check on pushes to

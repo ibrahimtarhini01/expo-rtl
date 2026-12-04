@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { resolveStyle } from "../../src/transform/resolveStyle";
+import { resolveStyle } from "../../src";
 
 describe("resolveStyle", () => {
   it("returns undefined for null/undefined", () => {

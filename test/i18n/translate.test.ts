@@ -1,4 +1,4 @@
-import { translate } from "../../src/i18n/translate";
+import { translate } from "../../src";
 
 const translations = {
   en: {
@@ -26,7 +26,6 @@ describe("translate", () => {
   beforeEach(() => {
     warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   });
-  afterEach(() => warn.mockRestore());
 
   it("interpolates params", () => {
     expect(translate("greeting", ["en"], translations, { name: "Ali" })).toBe("Hello Ali");
