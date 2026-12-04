@@ -309,6 +309,16 @@ Logical (swapped because I18nManager is always LTR):
 
 12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
 
+## Automated tests
+
+`npm test` runs Jest (react-native preset, React Native Testing Library) over `test/`:
+
+- `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
+- `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
+- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView, and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
+
+Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
+
 ## Test app
 
 Located at `../test-app/`. Contains 5 tabs with 68 test scenarios covering:
@@ -324,7 +334,7 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 
 - **Peer**: `react >= 18`, `react-native >= 0.72`
 - **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`, `uniwind >= 1`
-- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package)
+- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package); for tests: `jest`, `babel-jest`, `@types/jest`, `@react-native/babel-preset`, `@testing-library/react-native`, `react-test-renderer`
 - **Runtime**: Zero dependencies. Everything uses React Native and browser `Intl` APIs (supported by Hermes).
 
 ## How to add a new wrapped component
