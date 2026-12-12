@@ -1,6 +1,9 @@
-import React, { useCallback, useRef } from "react";
+import React, { useEffect, useImperativeHandle, useRef } from "react";
 import {
   ScrollView as RNScrollView,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
@@ -15,11 +18,74 @@ type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; classNam
 export const ScrollView = React.forwardRef<RNScrollView, Props>(
   (props, forwardedRef) => {
     // Strip all custom props so they never reach the native component
-    const { dir, noFlip, style, contentContainerStyle, horizontal, ...rest } =
-      props as any;
+    const {
+      dir,
+      noFlip,
+      style,
+      contentContainerStyle,
+      horizontal,
+      onLayout,
+      onContentSizeChange,
+      onScrollBeginDrag,
+      ...rest
+    } = props as any;
 
     const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
-    const isRTLHorizontal = horizontal && shouldFlip;
+    const isRTLHorizontal = !!horizontal && shouldFlip;
+
+    const scrollRef = useRef<React.ComponentRef<typeof RNScrollView>>(null);
+    useImperativeHandle(forwardedRef, () => scrollRef.current!, []);
+
+    // RTL horizontal content is laid out with row-reverse, so its first item sits at the
+    // right-hand end, but the native scroll view still opens at offset 0 (the left-hand
+    // end). Keep the offset at the right-hand end until the user drags, unless the app
+    // set its own starting `contentOffset`.
+    const sizes = useRef({ layout: 0, content: 0 });
+    const pinnedToStart = useRef(rest.contentOffset == null);
+
+    const scrollToRTLStart = () => {
+      const { layout, content } = sizes.current;
+      if (layout > 0 && content > layout) {
+        scrollRef.current?.scrollTo({ x: content - layout, animated: false });
+      }
+    };
+
+    // Direction toggled at runtime (dir, noFlip or the provider changed): reopen at the
+    // start of the new direction. The sizes are already known and usually unchanged, so
+    // no new layout event would arrive to trigger the scroll.
+    const wasRTLHorizontal = useRef(isRTLHorizontal);
+    useEffect(() => {
+      if (wasRTLHorizontal.current === isRTLHorizontal) return;
+      wasRTLHorizontal.current = isRTLHorizontal;
+      pinnedToStart.current = true;
+      if (!horizontal) return;
+      // Wait a frame so the content has been relaid out in the new direction
+      const frame = requestAnimationFrame(() => {
+        if (isRTLHorizontal) scrollToRTLStart();
+        else scrollRef.current?.scrollTo({ x: 0, animated: false });
+      });
+      return () => cancelAnimationFrame(frame);
+    }, [isRTLHorizontal]);
+
+    // Only horizontal scroll views pay for the extra layout events
+    const positionHandlers = horizontal
+      ? {
+          onLayout: (e: LayoutChangeEvent) => {
+            sizes.current.layout = e.nativeEvent.layout.width;
+            if (isRTLHorizontal && pinnedToStart.current) scrollToRTLStart();
+            onLayout?.(e);
+          },
+          onContentSizeChange: (w: number, h: number) => {
+            sizes.current.content = w;
+            if (isRTLHorizontal && pinnedToStart.current) scrollToRTLStart();
+            onContentSizeChange?.(w, h);
+          },
+          onScrollBeginDrag: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            pinnedToStart.current = false;
+            onScrollBeginDrag?.(e);
+          },
+        }
+      : { onLayout, onContentSizeChange, onScrollBeginDrag };
 
     const resolvedStyle = resolveStyle(style, effectiveDirection);
     const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
@@ -31,10 +97,11 @@ export const ScrollView = React.forwardRef<RNScrollView, Props>(
 
     const element = React.createElement(RNScrollView, {
       ...rest,
+      ...positionHandlers,
       horizontal,
       style: resolvedStyle,
       contentContainerStyle: finalContentStyle,
-      ref: forwardedRef,
+      ref: scrollRef,
     });
 
     if (dir) {

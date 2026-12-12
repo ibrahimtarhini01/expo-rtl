@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A horizontal `ScrollView` in RTL opened at the left-hand end, so its first
+  items were offscreen to the right. It now opens scrolled to the right-hand
+  end, on mount and when the direction changes at runtime, and stops adjusting
+  once the user scrolls. LTR, `noFlip` and an explicit `contentOffset` are
+  unchanged.
 - `react-native-safe-area-context` is optional again. `SafeAreaView` imported it
   at the top of the file, so any app importing `expo-rtl` failed to bundle
   without it, even if it never used `SafeAreaView`. It is now loaded with a

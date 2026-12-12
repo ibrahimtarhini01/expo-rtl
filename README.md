@@ -175,6 +175,8 @@ function SlideIn() {
 
 Horizontal scroll components automatically start from the correct side in RTL. `contentContainerStyle` is also flipped.
 
+In RTL, a horizontal `ScrollView` lays its content out right to left and opens scrolled to the right-hand end, so the first item is visible. It stays there while the content loads or grows, until the user scrolls, and moves to the new start when the direction changes at runtime. Pass `contentOffset` to choose the starting position yourself. Scroll offsets (`scrollTo`, `onScroll`) are still measured from the left.
+
 ## Automatic Style Flipping for RTL
 
 When direction is RTL, these style properties are automatically transformed:
