@@ -239,7 +239,7 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | VirtualizedList | `createRTLComponent` | `{ additionalStyleProps: ["contentContainerStyle"] }` |
 | RefreshControl | `createRTLComponent` | Default |
 | SafeAreaView | `createRTLComponent` | Wraps `react-native-safe-area-context`'s SafeAreaView (optional peer dep, guarded `require()`); without it, a fallback that renders RN's deprecated core SafeAreaView (or `View` once RN removes it), looked up on first render so the import never triggers RN's deprecation warning. The fallback drops `edges`/`mode` |
-| ScrollView | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle flipping |
+| ScrollView | Custom forwardRef | Horizontal RTL: `row-reverse` content, opens scrolled to the right-hand end (edge case 4); contentContainerStyle flipping |
 | FlatList | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle + columnWrapperStyle flipping |
 | SectionList | Custom forwardRef | contentContainerStyle flipping |
 | Image | Custom forwardRef | `flip` prop for mirroring, no createRTLComponent |
@@ -291,7 +291,7 @@ Logical (swapped because I18nManager is always LTR):
 
 3. **row-reverse double-flip**: `flexDirection: "row-reverse"` becomes `"row"` in RTL, which maintains the visual order. This is intentional — in an RTL context, "reverse" means LTR order.
 
-4. **Horizontal ScrollView**: The library flips `contentContainerStyle` for horizontal ScrollViews and FlatLists. Combined with `flexDirection: "row"` → `"row-reverse"`, content starts from the correct side.
+4. **Horizontal ScrollView start position**: In RTL, `ScrollView` adds `flexDirection: "row-reverse"` to `contentContainerStyle`, so the first item sits at the right-hand end of the content. A native scroll view still opens at offset 0 (the left-hand end), which would show the last items first. So `ScrollView` records its own width (`onLayout`) and its content width (`onContentSizeChange`), and once both are known calls `scrollTo({ x: content - layout, animated: false })`. It keeps following that end while the content grows (images loading, items added) and stops after the user's first drag (`onScrollBeginDrag`), so it never jumps after the user has scrolled. It does nothing in LTR, with `noFlip`, or when the app passes its own `contentOffset`. When the direction changes at runtime (`dir`, `noFlip` or the provider), it scrolls one frame later to the start of the new direction (the right-hand end in RTL, 0 in LTR), even if the user had scrolled; the sizes are unchanged then, so no layout event would trigger it. The app's own `onLayout`, `onContentSizeChange` and `onScrollBeginDrag` still run, and the `ref` is still the React Native `ScrollView` instance. Offsets stay physical (measured from the left). FlatList and SectionList work differently: they toggle `inverted` (`getEffectiveInverted`), which mirrors the list with a `scaleX: -1` transform, so offset 0 is their logical start.
 
 5. **WeakMap caching in flipStyle**: Flipped results are cached keyed by the original style object reference. This works well with `StyleSheet.create()` (stable references) but not with inline objects (new ref each render). This is acceptable — inline styles are fast to flip anyway.
 
@@ -315,7 +315,7 @@ Logical (swapped because I18nManager is always LTR):
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
 - `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
-- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView, and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
+- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
 
