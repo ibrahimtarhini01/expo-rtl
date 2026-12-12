@@ -1,4 +1,5 @@
 import { Modal as RNModal, type ModalProps } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const Modal = createRTLComponent<ModalProps>(RNModal);
+export const Modal: RTLComponent<ModalProps> =
+  createRTLComponent<ModalProps>(RNModal);

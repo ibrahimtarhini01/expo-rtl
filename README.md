@@ -58,7 +58,7 @@ npm install react react-native
 npm install react-native-safe-area-context  # for SafeAreaView (without it, falls back to RN's deprecated SafeAreaView)
 npm install expo-localization               # for auto-detecting device locale
 npm install @react-native-async-storage/async-storage  # for persisting locale
-npm install nativewind react-native-css-interop  # for NativeWind v4
+npm install nativewind                     # for NativeWind v4
 npm install uniwind tailwindcss                  # for Uniwind
 ```
 
@@ -396,8 +396,10 @@ expo-rtl supports NativeWind v4 out of the box. All className styles are RTL-fli
 1. Install NativeWind v4:
 
 ```bash
-npm install nativewind@^4 react-native-css-interop tailwindcss@~3
+npm install nativewind@^4 tailwindcss@~3
 ```
+
+`nativewind` installs its own `react-native-css-interop`. If you also list it in your app's dependencies, use the exact version `nativewind` depends on. Two copies mean no `className` style applies at all.
 
 2. Configure `babel.config.js`:
 
@@ -537,6 +539,8 @@ export const RTLCustomView = createRTLComponent(MyCustomView, {
   isTextLike: true, // optional — adds writingDirection + default textAlign
 });
 ```
+
+The return type is exported as `RTLComponent<Props>` if you want to annotate it.
 
 For animated custom components:
 

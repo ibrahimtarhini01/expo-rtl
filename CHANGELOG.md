@@ -9,11 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Jest test suite (122 tests) covering style flipping, i18n helpers and
-  component behavior, including the TextInput `writingDirection` and Uniwind
+- Jest test suite covering style flipping, i18n helpers and component
+  behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.
 - GitHub Actions CI: build, typecheck, tests and package check on pushes to
   `main` and on pull requests.
+- `RTLComponent<Props>` type export: the return type of `createRTLComponent`.
+  Exporting it also lets apps that emit declaration files use
+  `createRTLComponent` on React Native 0.87+ without error TS2742.
 
 ### Fixed
 
@@ -27,6 +30,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without it, even if it never used `SafeAreaView`. It is now loaded with a
   guarded `require()`. Without it, `SafeAreaView` falls back to React Native's
   own (deprecated) `SafeAreaView`, looked up only when one is first rendered.
+- Type declarations work with React Native 0.87+, which exports its "strict"
+  TypeScript API by default. Refs of `ScrollView`, `Image` and `Button` are
+  typed as the component instance again, and `VirtualizedList` props are no
+  longer `any`. Every component now has an explicit type annotation, so the
+  generated `.d.ts` names only public types that exist in both the legacy
+  (RN 0.72–0.86) and the strict type API.
+
+### Changed
+
+- Development moved to React Native 0.89, React 19.3 and Expo SDK 58 packages.
+  Jest uses `@react-native/jest-preset` (react-native no longer ships its own
+  preset), and CI runs on Node 22 (RN 0.89's toolchain needs Node ^22.13 or
+  ^24.3). Checked by hand in the test app on Expo SDK 58 (RN 0.88) on iOS
+  and Android. No runtime behavior changes.
+- README: the NativeWind install line no longer adds `react-native-css-interop`.
+  `nativewind` brings its own; a second copy at another version stops every
+  `className` style from applying.
 
 ## [1.1.0] - 2026-07-29
 

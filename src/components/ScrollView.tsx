@@ -15,7 +15,12 @@ import type { DirectionProp } from "../types";
 
 type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; className?: string };
 
-export const ScrollView = React.forwardRef<RNScrollView, Props>(
+// See Image.tsx for why the ref type is spelled this way.
+type ScrollViewRef = React.ComponentRef<typeof RNScrollView>;
+
+export const ScrollView: React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<Props> & React.RefAttributes<ScrollViewRef>
+> = React.forwardRef<ScrollViewRef, Props>(
   (props, forwardedRef) => {
     // Strip all custom props so they never reach the native component
     const {

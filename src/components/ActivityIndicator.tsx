@@ -2,7 +2,7 @@ import {
   ActivityIndicator as RNActivityIndicator,
   type ActivityIndicatorProps,
 } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const ActivityIndicator =
+export const ActivityIndicator: RTLComponent<ActivityIndicatorProps> =
   createRTLComponent<ActivityIndicatorProps>(RNActivityIndicator);

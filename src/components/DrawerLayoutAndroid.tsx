@@ -17,7 +17,12 @@ type Props = DrawerLayoutAndroidProps & {
  * RTL-aware DrawerLayoutAndroid.
  * Flips `drawerPosition` (left ↔ right) in RTL.
  */
-export const DrawerLayoutAndroid = React.forwardRef<RNDrawerLayoutAndroid, Props>(
+// See Image.tsx for why the ref type is spelled this way.
+type DrawerLayoutAndroidRef = React.ComponentRef<typeof RNDrawerLayoutAndroid>;
+
+export const DrawerLayoutAndroid: React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<Props> & React.RefAttributes<DrawerLayoutAndroidRef>
+> = React.forwardRef<DrawerLayoutAndroidRef, Props>(
   (props, ref) => {
     const { dir, noFlip, style, drawerPosition, ...rest } = props as any;
 

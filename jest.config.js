@@ -1,6 +1,7 @@
 /** @type {import('jest').Config} */
 module.exports = {
-  preset: "react-native",
+  // react-native no longer ships its Jest preset; it is a package of its own.
+  preset: "@react-native/jest-preset",
   roots: ["<rootDir>/test"],
   // Jest merges this with the preset's transform map; only the Babel preset
   // for TS/JS sources is overridden, so no root babel.config.js is needed.

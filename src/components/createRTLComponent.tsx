@@ -14,6 +14,27 @@ export interface RTLComponentOptions {
   isTextInput?: boolean;
 }
 
+/** Props every wrapped component accepts on top of the React Native ones. */
+export type RTLExtraProps = {
+  dir?: DirectionProp;
+  /** When true, this component's styles are NOT flipped in RTL. Children are unaffected. */
+  noFlip?: boolean;
+  /** NativeWind className support (requires `expo-rtl/nativewind` import) */
+  className?: string;
+};
+
+/**
+ * Type of a component made by `createRTLComponent`.
+ *
+ * Component files annotate their export with it (`RTLComponent<ViewProps>`)
+ * so the generated `.d.ts` names only public react-native types. Left to
+ * inference, tsc expands props aliases such as `TouchableOpacityProps` from
+ * RN's generated "strict" types (the default from RN 0.87) into internal
+ * types it cannot import, and the build fails with TS2742.
+ */
+export type RTLComponent<P> = React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<P & RTLExtraProps> & React.RefAttributes<unknown>
+>;
 
 /**
  * Factory that wraps any React Native component with RTL support.
@@ -26,14 +47,8 @@ export interface RTLComponentOptions {
 export function createRTLComponent<P extends object>(
   Component: React.ComponentType<P>,
   options?: RTLComponentOptions
-) {
-  type Props = P & {
-    dir?: DirectionProp;
-    /** When true, this component's styles are NOT flipped in RTL. Children are unaffected. */
-    noFlip?: boolean;
-    /** NativeWind className support (requires `expo-rtl/nativewind` import) */
-    className?: string;
-  };
+): RTLComponent<P> {
+  type Props = P & RTLExtraProps;
 
   // Cache factory-time constants so they are not re-evaluated on every render.
   const additionalStyleProps = options?.additionalStyleProps ?? null;
@@ -115,7 +130,5 @@ export function createRTLComponent<P extends object>(
     Component.displayName || (Component as any).name || "Component"
   })`;
 
-  return React.memo(RTLComponent) as React.ForwardRefExoticComponent<
-    React.PropsWithoutRef<Props> & React.RefAttributes<unknown>
-  >;
+  return React.memo(RTLComponent) as RTLComponent<P>;
 }

@@ -96,13 +96,26 @@ function omitClassNameProps<T extends Record<string, unknown>>(props: T): T {
 }
 
 /**
+ * Type of what `withRTLUniwind(C)` returns: `withUniwind`'s own return type
+ * for C. Every export below is annotated with it so the generated `.d.ts`
+ * spells the type this way. Left to inference, tsc expands the props of the
+ * wrapped component, and with RN's generated strict types (the default from
+ * RN 0.87) that expansion reaches internal RN types it cannot import (TS2742).
+ */
+type RTLUniwindComponent<C extends React.ComponentType<any>> = ReturnType<
+  typeof withUniwind<C>
+>;
+
+/**
  * Wraps an expo-rtl component with Uniwind's `withUniwind()` (auto mapping
  * mode — resolves `className`/`contentContainerClassName`/`imageClassName`/
  * etc. based on naming convention alone, no per-component config needed),
  * and strips the raw class-name props before they reach the expo-rtl
  * component itself.
  */
-function withRTLUniwind<C extends React.ComponentType<any>>(Component: C) {
+function withRTLUniwind<C extends React.ComponentType<any>>(
+  Component: C
+): RTLUniwindComponent<C> {
   const Inner = (props: React.ComponentPropsWithRef<C>) =>
     React.createElement(
       Component,
@@ -114,33 +127,48 @@ function withRTLUniwind<C extends React.ComponentType<any>>(Component: C) {
   return withUniwind(Inner);
 }
 
-export const View = withRTLUniwind(RTLView);
-export const Text = withRTLUniwind(RTLText);
-export const TextInput = withRTLUniwind(RTLTextInput);
-export const ScrollView = withRTLUniwind(RTLScrollView);
-export const VirtualizedList = withRTLUniwind(RTLVirtualizedList);
-export const Pressable = withRTLUniwind(RTLPressable);
-export const TouchableOpacity = withRTLUniwind(RTLTouchableOpacity);
-export const TouchableHighlight = withRTLUniwind(RTLTouchableHighlight);
-export const TouchableWithoutFeedback = withRTLUniwind(
-  RTLTouchableWithoutFeedback
-);
-export const TouchableNativeFeedback = withRTLUniwind(
-  RTLTouchableNativeFeedback
-);
+export const View: RTLUniwindComponent<typeof RTLView> =
+  withRTLUniwind(RTLView);
+export const Text: RTLUniwindComponent<typeof RTLText> =
+  withRTLUniwind(RTLText);
+export const TextInput: RTLUniwindComponent<typeof RTLTextInput> =
+  withRTLUniwind(RTLTextInput);
+export const ScrollView: RTLUniwindComponent<typeof RTLScrollView> =
+  withRTLUniwind(RTLScrollView);
+export const VirtualizedList: RTLUniwindComponent<typeof RTLVirtualizedList> =
+  withRTLUniwind(RTLVirtualizedList);
+export const Pressable: RTLUniwindComponent<typeof RTLPressable> =
+  withRTLUniwind(RTLPressable);
+export const TouchableOpacity: RTLUniwindComponent<typeof RTLTouchableOpacity> =
+  withRTLUniwind(RTLTouchableOpacity);
+export const TouchableHighlight: RTLUniwindComponent<typeof RTLTouchableHighlight> =
+  withRTLUniwind(RTLTouchableHighlight);
+export const TouchableWithoutFeedback: RTLUniwindComponent<typeof RTLTouchableWithoutFeedback> =
+  withRTLUniwind(RTLTouchableWithoutFeedback);
+export const TouchableNativeFeedback: RTLUniwindComponent<typeof RTLTouchableNativeFeedback> =
+  withRTLUniwind(RTLTouchableNativeFeedback);
 // imageClassName -> imageStyle is picked up automatically by withUniwind's
 // auto mapping (any `*ClassName` prop resolves to the matching `*Style`
 // prop) — no extra config needed, unlike the nativewind/interop.ts entry
 // which only maps `className` for ImageBackground.
-export const Image = withRTLUniwind(RTLImage);
-export const ImageBackground = withRTLUniwind(RTLImageBackground);
-export const SafeAreaView = withRTLUniwind(RTLSafeAreaView);
-export const KeyboardAvoidingView = withRTLUniwind(RTLKeyboardAvoidingView);
-export const Modal = withRTLUniwind(RTLModal);
-export const Switch = withRTLUniwind(RTLSwitch);
-export const ActivityIndicator = withRTLUniwind(RTLActivityIndicator);
-export const DrawerLayoutAndroid = withRTLUniwind(RTLDrawerLayoutAndroid);
-export const RefreshControl = withRTLUniwind(RTLRefreshControl);
+export const Image: RTLUniwindComponent<typeof RTLImage> =
+  withRTLUniwind(RTLImage);
+export const ImageBackground: RTLUniwindComponent<typeof RTLImageBackground> =
+  withRTLUniwind(RTLImageBackground);
+export const SafeAreaView: RTLUniwindComponent<typeof RTLSafeAreaView> =
+  withRTLUniwind(RTLSafeAreaView);
+export const KeyboardAvoidingView: RTLUniwindComponent<typeof RTLKeyboardAvoidingView> =
+  withRTLUniwind(RTLKeyboardAvoidingView);
+export const Modal: RTLUniwindComponent<typeof RTLModal> =
+  withRTLUniwind(RTLModal);
+export const Switch: RTLUniwindComponent<typeof RTLSwitch> =
+  withRTLUniwind(RTLSwitch);
+export const ActivityIndicator: RTLUniwindComponent<typeof RTLActivityIndicator> =
+  withRTLUniwind(RTLActivityIndicator);
+export const DrawerLayoutAndroid: RTLUniwindComponent<typeof RTLDrawerLayoutAndroid> =
+  withRTLUniwind(RTLDrawerLayoutAndroid);
+export const RefreshControl: RTLUniwindComponent<typeof RTLRefreshControl> =
+  withRTLUniwind(RTLRefreshControl);
 
 // FlatList and SectionList are generic (`<T>`) components implemented as
 // hand-typed `forwardRef` casts rather than via `createRTLComponent`, so

@@ -2,7 +2,7 @@ import {
   TouchableOpacity as RNTouchableOpacity,
   type TouchableOpacityProps,
 } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const TouchableOpacity =
+export const TouchableOpacity: RTLComponent<TouchableOpacityProps> =
   createRTLComponent<TouchableOpacityProps>(RNTouchableOpacity);
