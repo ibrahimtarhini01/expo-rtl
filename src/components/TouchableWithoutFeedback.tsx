@@ -2,9 +2,9 @@ import {
   TouchableWithoutFeedback as RNTouchableWithoutFeedback,
   type TouchableWithoutFeedbackProps,
 } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const TouchableWithoutFeedback =
+export const TouchableWithoutFeedback: RTLComponent<TouchableWithoutFeedbackProps> =
   createRTLComponent<TouchableWithoutFeedbackProps>(
     RNTouchableWithoutFeedback
   );

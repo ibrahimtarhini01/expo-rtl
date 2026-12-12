@@ -14,7 +14,14 @@ type Props = ImageProps & {
   className?: string;
 };
 
-export const Image = React.forwardRef<RNImage, Props>((props, ref) => {
+// `ComponentRef<typeof RNImage>` rather than `RNImage`: in RN's generated
+// strict types (the default from 0.87) `Image` is a value, and the instance
+// type lives in a module the generated .d.ts cannot import (TS2742).
+type ImageRef = React.ComponentRef<typeof RNImage>;
+
+export const Image: React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<Props> & React.RefAttributes<ImageRef>
+> = React.forwardRef<ImageRef, Props>((props, ref) => {
   const { dir, flip, noFlip, style, ...rest } = props;
 
   const parentDirection = useDirection();

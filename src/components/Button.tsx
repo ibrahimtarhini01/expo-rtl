@@ -8,12 +8,17 @@ type Props = ButtonProps & {
   className?: string;
 };
 
+// See Image.tsx for why the ref type is spelled this way.
+type ButtonRef = React.ComponentRef<typeof RNButton>;
+
 /**
  * RTL-aware Button.
  * Button has no style prop, but wrapping it allows it to participate
  * in the direction context tree so children (if any) inherit direction.
  */
-export const Button = React.forwardRef<RNButton, Props>((props, ref) => {
+export const Button: React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<Props> & React.RefAttributes<ButtonRef>
+> = React.forwardRef<ButtonRef, Props>((props, ref) => {
   const { dir, ...rest } = props;
 
   const parentDirection = useDirection();

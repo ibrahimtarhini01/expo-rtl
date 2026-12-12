@@ -15,9 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # React Native 0.89's toolchain (babel preset, metro) needs Node ^22.13 || ^24.3.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       # `npm ci` also runs `prepare` (bob build), so a broken build fails here.

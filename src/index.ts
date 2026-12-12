@@ -39,6 +39,7 @@ export { detectDeviceLocale } from "./i18n/detectLocale";
 
 // Factory (for wrapping custom/third-party components)
 export { createRTLComponent } from "./components/createRTLComponent";
+export type { RTLComponent } from "./components/createRTLComponent";
 export { createRTLAnimatedComponent } from "./components/createRTLAnimatedComponent";
 
 // Utilities

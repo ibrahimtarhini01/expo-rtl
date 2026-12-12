@@ -2,7 +2,7 @@ import {
   TouchableHighlight as RNTouchableHighlight,
   type TouchableHighlightProps,
 } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const TouchableHighlight =
+export const TouchableHighlight: RTLComponent<TouchableHighlightProps> =
   createRTLComponent<TouchableHighlightProps>(RNTouchableHighlight);

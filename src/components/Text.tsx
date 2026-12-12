@@ -1,4 +1,5 @@
 import { Text as RNText, type TextProps } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const Text = createRTLComponent<TextProps>(RNText, { isTextLike: true });
+export const Text: RTLComponent<TextProps> =
+  createRTLComponent<TextProps>(RNText, { isTextLike: true });

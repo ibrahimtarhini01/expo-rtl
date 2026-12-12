@@ -91,6 +91,8 @@ Most components are one-liners: `createRTLComponent(RNView)`. The factory:
 7. If `dir` prop is set, wraps element in a `DirectionProvider`
 8. Includes `className?: string` in props type for NativeWind compatibility
 
+Every component file annotates its export with an explicit type: `RTLComponent<XProps>` (exported from `createRTLComponent.tsx`, and as a type from the package root so that apps emitting declarations can name what the public `createRTLComponent` returns; without the root export they hit TS2742 too) for factory components, and `React.ForwardRefExoticComponent<… & React.RefAttributes<React.ComponentRef<typeof RNX>>>` for the hand-written ones. Since RN 0.87, `react-native` exports its generated "strict" TypeScript API by default. Left to inference, tsc expands props aliases such as `TouchableOpacityProps` into internal RN types it cannot import (TS2742, the build fails), or names types that exist in only one of the two type APIs. With the annotation, the generated `.d.ts` names only public types that exist in both, so the published types work on RN 0.72–0.86 (legacy types) and 0.87+ (strict types). Refs use `React.ComponentRef<typeof RNX>` because in the strict types `ScrollView`, `Image` and `Button` are values, so `RNScrollView` used as a type is the component, not its instance. `VirtualizedList` reads its props off `typeof RNVirtualizedList.prototype`: `VirtualizedListProps` is generic in the legacy types and not in the strict ones.
+
 **Image is a special case** — it has a `flip` prop that adds `transform: [{ scaleX: -1 }]` for mirroring directional icons. It doesn't use `createRTLComponent`.
 
 **DrawerLayoutAndroid is a special case** — it flips the `drawerPosition` prop (`left` ↔ `right`) in RTL, in addition to style flipping.
@@ -311,7 +313,7 @@ Logical (swapped because I18nManager is always LTR):
 
 ## Automated tests
 
-`npm test` runs Jest (react-native preset, React Native Testing Library) over `test/`:
+`npm test` runs Jest (`@react-native/jest-preset`, React Native Testing Library) over `test/`:
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
 - `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
@@ -334,7 +336,7 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 
 - **Peer**: `react >= 18`, `react-native >= 0.72`
 - **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`, `uniwind >= 1`
-- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package); for tests: `jest`, `babel-jest`, `@types/jest`, `@react-native/babel-preset`, `@testing-library/react-native`, `react-test-renderer`
+- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package); for tests: `jest`, `babel-jest`, `@types/jest`, `@react-native/babel-preset`, `@react-native/jest-preset` (react-native no longer ships its own Jest preset), `@testing-library/react-native`, `react-test-renderer`
 - **Runtime**: Zero dependencies. Everything uses React Native and browser `Intl` APIs (supported by Hermes).
 
 ## How to add a new wrapped component
@@ -342,12 +344,14 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 1. Create `src/components/MyComponent.tsx`:
    ```tsx
    import { MyComponent as RNMyComponent, type MyComponentProps } from "react-native";
-   import { createRTLComponent } from "./createRTLComponent";
-   export const MyComponent = createRTLComponent<MyComponentProps>(RNMyComponent);
+   import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
+   export const MyComponent: RTLComponent<MyComponentProps> =
+     createRTLComponent<MyComponentProps>(RNMyComponent);
    ```
+   Keep the explicit `RTLComponent<…>` annotation; "createRTLComponent is the central factory" explains why.
 2. Export from `src/index.ts`
 3. If NativeWind support is needed, add `cssInterop()` call in `src/nativewind/interop.ts`
-4. If Uniwind support is needed, add `export const MyComponent = withRTLUniwind(RTLMyComponent);` in `src/uniwind/index.tsx` (see the `withRTLUniwind` helper there; generic components like `FlatList`/`SectionList` need the hand-typed pattern instead)
+4. If Uniwind support is needed, add `export const MyComponent: RTLUniwindComponent<typeof RTLMyComponent> = withRTLUniwind(RTLMyComponent);` in `src/uniwind/index.tsx` (see the `withRTLUniwind` helper there; generic components like `FlatList`/`SectionList` need the hand-typed pattern instead)
 
 ## How to add a new RTL language
 

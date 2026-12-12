@@ -1,4 +1,5 @@
 import { Switch as RNSwitch, type SwitchProps } from "react-native";
-import { createRTLComponent } from "./createRTLComponent";
+import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
-export const Switch = createRTLComponent<SwitchProps>(RNSwitch);
+export const Switch: RTLComponent<SwitchProps> =
+  createRTLComponent<SwitchProps>(RNSwitch);
