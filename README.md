@@ -55,7 +55,7 @@ Peer dependencies:
 ```bash
 npm install react react-native
 # Optional:
-npm install react-native-safe-area-context  # for SafeAreaView
+npm install react-native-safe-area-context  # for SafeAreaView (without it, falls back to RN's deprecated SafeAreaView)
 npm install expo-localization               # for auto-detecting device locale
 npm install @react-native-async-storage/async-storage  # for persisting locale
 npm install nativewind react-native-css-interop  # for NativeWind v4

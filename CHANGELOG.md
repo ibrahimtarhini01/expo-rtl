@@ -9,13 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Jest test suite (119 tests) covering style flipping, i18n helpers and
+- Jest test suite (122 tests) covering style flipping, i18n helpers and
   component behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.
 - GitHub Actions CI: build, typecheck, tests and package check on pushes to
   `main` and on pull requests.
 
-No behavior changes to the published package.
+### Fixed
+
+- `react-native-safe-area-context` is optional again. `SafeAreaView` imported it
+  at the top of the file, so any app importing `expo-rtl` failed to bundle
+  without it, even if it never used `SafeAreaView`. It is now loaded with a
+  guarded `require()`. Without it, `SafeAreaView` falls back to React Native's
+  own (deprecated) `SafeAreaView`, looked up only when one is first rendered.
 
 ## [1.1.0] - 2026-07-29
 

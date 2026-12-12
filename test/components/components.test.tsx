@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen } from "@testing-library/react-native";
 import {
   DirectionProvider,
+  SafeAreaView,
   ScrollView,
   Text,
   TextInput,
@@ -117,6 +118,14 @@ describe("TextInput", () => {
   it("still gets a direction-aware default textAlign", () => {
     renderInDir("rtl", <TextInput testID="i" />);
     expect(styleOf("i")).toEqual({ textAlign: "right" });
+  });
+});
+
+describe("SafeAreaView", () => {
+  it("wraps react-native-safe-area-context's SafeAreaView and flips styles", () => {
+    renderInDir("rtl", <SafeAreaView testID="sa" style={{ paddingLeft: 4 }} />);
+    expect(styleOf("sa")).toEqual({ paddingRight: 4 });
+    expect(screen.getByTestId("sa").type).toBe("RNCSafeAreaView");
   });
 });
 

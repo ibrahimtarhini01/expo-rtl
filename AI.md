@@ -238,7 +238,7 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | KeyboardAvoidingView | `createRTLComponent` | Default |
 | VirtualizedList | `createRTLComponent` | `{ additionalStyleProps: ["contentContainerStyle"] }` |
 | RefreshControl | `createRTLComponent` | Default |
-| SafeAreaView | `createRTLComponent` | Uses `react-native-safe-area-context` (optional peer dep) |
+| SafeAreaView | `createRTLComponent` | Wraps `react-native-safe-area-context`'s SafeAreaView (optional peer dep, guarded `require()`); without it, a fallback that renders RN's deprecated core SafeAreaView (or `View` once RN removes it), looked up on first render so the import never triggers RN's deprecation warning. The fallback drops `edges`/`mode` |
 | ScrollView | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle flipping |
 | FlatList | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle + columnWrapperStyle flipping |
 | SectionList | Custom forwardRef | contentContainerStyle flipping |
@@ -303,7 +303,7 @@ Logical (swapped because I18nManager is always LTR):
 
 9. **Async loading effect dependencies**: The `fallbackChain` array is memoized via `useMemo`, and `loadedRef` prevents re-fetches. This avoids infinite loops in the loading effect.
 
-10. **Optional dependencies use try/catch require()**: Both `expo-localization` and `@react-native-async-storage/async-storage` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps.
+10. **Optional dependencies use try/catch require()**: `expo-localization`, `@react-native-async-storage/async-storage` and `react-native-safe-area-context` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps. A top-level `import` of one (even through a re-exported component) makes it required for every app that imports `expo-rtl`; `test/components/safeAreaViewFallback.test.tsx` pins this for safe-area-context. Metro only tolerates a missing module inside `try` when `transformer.allowOptionalDependencies` is on: Expo's Metro config enables it, bare React Native's default config does not.
 
 11. **Logical properties are swapped in RTL**: Unlike the common approach of leaving `marginStart`/`marginEnd` untouched, expo-rtl swaps them because `I18nManager` is always LTR. This is essential for NativeWind compatibility.
 
