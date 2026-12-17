@@ -66,11 +66,31 @@ describe("buildEntries", () => {
     expect(entries[0].description).toBeUndefined();
   });
 
-  it("adds nothing when the runtime has no plural categories", () => {
-    jest
-      .spyOn(Intl.PluralRules.prototype, "resolvedOptions")
-      .mockReturnValue({} as Intl.ResolvedPluralRulesOptions);
-    expect(keysOf(buildEntries(plurals, "ar"))).toEqual(["cart.items_one", "cart.items_other"]);
+  it("adds the same categories on an engine without Intl.PluralRules", () => {
+    const native = Intl.PluralRules;
+    const setPluralRules = (value: unknown) =>
+      Object.defineProperty(Intl, "PluralRules", { value, configurable: true, writable: true });
+    setPluralRules(undefined);
+    try {
+      // A fresh registry: the rules are cached per locale
+      jest.isolateModules(() => {
+        const strings: typeof import("../../src/expo-ai/strings") = require("../../src/expo-ai/strings");
+        const entries = strings.buildEntries(plurals, "ar");
+        expect(keysOf(entries)).toEqual([
+          "cart.items_one",
+          "cart.items_other",
+          "cart.items_zero",
+          "cart.items_two",
+          "cart.items_few",
+          "cart.items_many",
+        ]);
+        expect(entryAt(entries, "cart.items_few").description).toBe(
+          'Plural form "few": the wording used when the number is 3, 4, 5, 6.'
+        );
+      });
+    } finally {
+      setPluralRules(native);
+    }
   });
 });
 

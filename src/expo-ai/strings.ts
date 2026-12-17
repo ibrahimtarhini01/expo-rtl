@@ -1,3 +1,4 @@
+import { getPluralRules, type PluralRules } from "../i18n/pluralRules";
 import type { TranslationMap, TranslationValue } from "../i18n/types";
 
 /**
@@ -30,17 +31,8 @@ function placeholdersOf(text: string): string[] {
   return Array.from(names);
 }
 
-function pluralRulesFor(locale: string): Intl.PluralRules | null {
-  try {
-    const rules = new Intl.PluralRules(locale);
-    return Array.isArray(rules.resolvedOptions().pluralCategories) ? rules : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The whole numbers from 0 to 200 that the locale puts in `category`. */
-function numbersIn(rules: Intl.PluralRules, category: string): number[] {
+function numbersIn(rules: PluralRules, category: string): number[] {
   const numbers: number[] = [];
   for (let n = 0; n <= 200; n++) {
     if (rules.select(n) === category) numbers.push(n);
@@ -59,10 +51,10 @@ function pluralEntry(
   text: string,
   category: string,
   otherText: string,
-  rules: Intl.PluralRules | null
+  rules: PluralRules
 ): Entry {
-  const categories: string[] = rules?.resolvedOptions().pluralCategories ?? [];
-  const numbers = rules && categories.includes(category) ? numbersIn(rules, category) : null;
+  const categories: readonly string[] = rules.categories;
+  const numbers = categories.includes(category) ? numbersIn(rules, category) : null;
   const inText = placeholdersOf(text);
   const inOther = placeholdersOf(otherText);
 
@@ -93,7 +85,8 @@ function pluralEntry(
  * @internal
  */
 export function buildEntries(base: TranslationMap, locale: string): Entry[] {
-  const rules = pluralRulesFor(locale);
+  // The same rules `t()` picks a form with, so every form added here can be shown
+  const rules = getPluralRules(locale);
   const entries: Entry[] = [];
 
   const walk = (map: TranslationMap, parent: string[]) => {
@@ -123,9 +116,8 @@ export function buildEntries(base: TranslationMap, locale: string): Entry[] {
       }
     }
 
-    if (!rules) return;
     for (const [stem, other] of families) {
-      for (const category of rules.resolvedOptions().pluralCategories) {
+      for (const category of rules.categories) {
         const key = `${stem}_${category}`;
         if (key in map) continue;
         entries.push(pluralEntry([...parent, key], other, category, other, rules));

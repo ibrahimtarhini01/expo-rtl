@@ -447,7 +447,7 @@ function LanguagePicker() {
 
 ### What happens when a language is picked
 
-1. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`.
+1. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
 2. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
 3. If this device can't translate into the language at all, the fallback language shows. If it can't translate *yet* (model downloading, rate limited, …), the load fails and is tried again the next time the language is selected.
 
@@ -478,7 +478,6 @@ Pass the same object to `createExpoAITranslationLoader` and `useExpoAITranslatio
 - **Availability is checked once, when `useExpoAITranslationLocales` mounts.** After a model download finishes, or the user turns on Apple Intelligence, the list updates the next time the component mounts.
 - **"Can't translate" sticks until the app restarts.** A language that resolved to nothing because the device couldn't translate into it is cached by `RTLProvider` like any other.
 - **A partly translated language counts as finished.** Strings the model couldn't translate show in `fallbackLocale` and are not asked for again until `baseTranslations` changes. Only a language with no usable strings at all is retried.
-- **Extra plural forms need `Intl.PluralRules`.** With it, a language that has more plural categories than your base file (`_few`, `_many`, …) gets those forms generated. Hermes on Android doesn't have it, so there only the forms in your base file are translated and `t()` picks between `_one` and `_other`.
 
 ## Mixing LTR and RTL in the Same Screen
 

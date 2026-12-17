@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import type { TranslationMap } from "../i18n/types";
 import { getExpoAI, getExpoAITranslationAvailability, languageRequirements } from "./availability";
 import { cacheKey, readCache, writeCache } from "./cache";
+import { languageName } from "./languageName";
 import { isAILocale, type ExpoAITranslationOptions } from "./options";
 import {
   buildEntries,
@@ -46,14 +47,6 @@ function waitForForeground(): Promise<void> {
 function errorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" ? code : undefined;
-}
-
-function languageName(locale: string): string {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(locale) ?? locale;
-  } catch {
-    return locale;
-  }
 }
 
 function buildInstructions(locale: string, options: ExpoAITranslationOptions): string {

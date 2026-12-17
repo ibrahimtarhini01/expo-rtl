@@ -70,6 +70,7 @@ expo-rtl/src/
 │   ├── useExpoAITranslationLocales.ts # Hook: the locales to offer in a language picker
 │   ├── availability.ts         # Guarded require("expo-ai") + per-locale availability check
 │   ├── options.ts              # ExpoAITranslationOptions, isAILocale()
+│   ├── languageName.ts         # English language name for the prompt, with or without Intl.DisplayNames
 │   ├── strings.ts              # Flatten/rebuild maps, plural entries, placeholder validation, chunking, hashing
 │   └── cache.ts                # AsyncStorage cache per locale + hash of the base translations
 ├── nativewind/
@@ -232,7 +233,8 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 - **One request at a time, app-wide.** Apple rejects overlapping requests on the system model, so `loader.ts` has a module-level queue. It is held per request, not per language, so a newly picked language isn't stuck behind the rest of the previous one. Jobs are also deduplicated per locale.
 - **Batches.** Strings are sent as `{ s0, s1, … }` with a JSON schema requiring every key, at most `chunkSize` strings and about half the context window in characters. A failure that is about the strings (context window, refusal, invalid response) or a timeout splits the batch in half; a single string that still fails is dropped. `ERR_APP_BACKGROUND` waits for the foreground and retries.
 - **Validation before display.** A translation must contain the source's `{{placeholders}}` and no unknown ones (`isValidTranslation`), otherwise it is dropped and `t()` falls back. `{{count}}` is optional only in plural forms that can spell the number out.
-- **Plural families** (`key_one` + `key_other`) gain the categories the target language has, from `Intl.PluralRules`. A form used for several numbers is translated from `_other` when its own text has no `{{count}}` ("1 item" would otherwise show for 21 in Russian). Without `Intl.PluralRules` (Hermes on Android) no forms are added.
+- **Plural families** (`key_one` + `key_other`) gain the categories the target language has. They come from `getPluralRules()`, the same rules `t()` selects with, so an added form is one `t()` can pick. A form used for several numbers is translated from `_other` when its own text has no `{{count}}` ("1 item" would otherwise show for 21 in Russian).
+- **The prompt names languages in words.** `languageName()` uses `Intl.DisplayNames`, or a built-in table of English names when the engine has none (Hermes), since a small model does better with "French" than with "fr".
 - **Cache.** One AsyncStorage record per `locale` + hash of `baseTranslations`, written after every request so a job resumes. `done: true` means every string was translated or dropped. Bump `VERSION` in `cache.ts` when the prompt or the record shape changes. The hook offers a locale with a `done` record without asking the model.
 - **`generateAsync` is called through a local `Generate` type** (cast via `unknown`), and the peer range is `>=0.3`. A breaking change in expo-ai 0.x won't fail typecheck, so re-test on a device when bumping it.
 

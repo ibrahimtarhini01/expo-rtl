@@ -154,6 +154,17 @@ describe("translating", () => {
     expect(request.timeoutMs).toBe(5000);
   });
 
+  it("names the languages in words on an engine without Intl.DisplayNames", async () => {
+    const native = Object.getOwnPropertyDescriptor(Intl, "DisplayNames")!;
+    Object.defineProperty(Intl, "DisplayNames", { ...native, value: undefined });
+    try {
+      await loaderWith()("fr");
+    } finally {
+      Object.defineProperty(Intl, "DisplayNames", native);
+    }
+    expect(generate.mock.calls[0][1].instructions).toContain("from English into French (fr)");
+  });
+
   it("leaves out a string whose placeholders came back wrong", async () => {
     translateWith((text) => (text === "Hi {{name}}" ? "Salut {{nom}}" : prefix(text)));
     await expect(loaderWith()("fr")).resolves.toEqual({
