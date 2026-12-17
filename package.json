@@ -26,6 +26,11 @@
       "import": "./dist/module/uniwind/index.js",
       "require": "./dist/commonjs/uniwind/index.js"
     },
+    "./expo-ai": {
+      "types": "./dist/typescript/expo-ai/index.d.ts",
+      "import": "./dist/module/expo-ai/index.js",
+      "require": "./dist/commonjs/expo-ai/index.js"
+    },
     "./package.json": "./package.json"
   },
   "sideEffects": false,
@@ -83,6 +88,7 @@
   ],
   "peerDependencies": {
     "@react-native-async-storage/async-storage": ">=1",
+    "expo-ai": ">=0.3",
     "expo-localization": ">=14",
     "nativewind": ">=4",
     "react": ">=18",
@@ -102,6 +108,9 @@
       "optional": true
     },
     "react-native-safe-area-context": {
+      "optional": true
+    },
+    "expo-ai": {
       "optional": true
     },
     "expo-localization": {
