@@ -12,12 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **On-device translation (experimental)** via a new `expo-rtl/expo-ai` entry
   point. `createExpoAITranslationLoader()` returns a `loadTranslations` function
   that translates the app's base translations with the system language model and
-  caches the result, `useExpoAITranslationLocales()` returns the languages to
-  offer on this device, and `useExpoAITranslationModel()` downloads the model on
-  request, with progress, a timeout for a download that stalls, and retry.
+  caches the result, and `useExpoAITranslationLocales()` returns the languages
+  to offer on this device. On Android, picking one of them downloads the model
+  first if it isn't on the phone yet (never on launch; `autoDownload: false`
+  turns this off). `useExpoAITranslationStatus()` reports downloading,
+  translating, ready, error or unavailable, with progress and retry, and
+  `useExpoAITranslationModel()` is there for your own download button.
   `expo-ai` (`>=0.3`) is an optional peer dependency. Checked by hand with
   expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra (Gemini Nano). Not run on
-  iOS yet, and the model download has only been tested against a mock.
+  iOS yet, and the model download and the status hook have only been tested
+  against a mock.
 - Jest test suite covering style flipping, i18n helpers and component
   behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.

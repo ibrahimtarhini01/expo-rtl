@@ -382,7 +382,7 @@ formatDate(new Date(), { weekday: "long", month: "long", day: "numeric" });
 
 `expo-rtl/expo-ai` translates your app into other languages on the phone itself, using the system language model through [`expo-ai`](https://www.npmjs.com/package/expo-ai) (Gemini Nano on Android, Apple's model on iOS). You write one language file, there is no server and no API key.
 
-It is opt-in and experimental: `expo-ai` is pre-1.0, needs a development build (in Expo Go no AI languages are offered) and a device that has a system model. It has been tested with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra. It has not been run on iOS yet, and `useExpoAITranslationModel` has not been tested with a real model download.
+It is opt-in and experimental: `expo-ai` is pre-1.0, needs a development build (in Expo Go no AI languages are offered) and a device that has a system model. It has been tested with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra. It has not been run on iOS yet, and the model download and `useExpoAITranslationStatus` have only been tested against a mock.
 
 ### Usage
 
@@ -427,7 +427,7 @@ export default function App() {
 }
 
 function LanguagePicker() {
-  const { locale, setLocale, isLoadingTranslations } = useRTL();
+  const { locale, setLocale } = useRTL();
   // "en" and "ar" right away, then the languages this device can translate into
   const { locales, isChecking } = useExpoAITranslationLocales(aiOptions);
 
@@ -439,19 +439,62 @@ function LanguagePicker() {
         </Pressable>
       ))}
       {isChecking && <Text>Checking this device…</Text>}
-      {isLoadingTranslations && <Text>Translating…</Text>}
     </View>
   );
 }
 ```
 
+Pass the loader to `loadTranslations` itself. Wrapped in another function, it still translates, but there is no automatic model download and `useExpoAITranslationStatus` always says `ready`.
+
 ### What happens when a language is picked
 
-1. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
-2. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
-3. If this device can't translate into the language at all, the fallback language shows. If it can't translate *yet* (model downloading, rate limited, …), the load fails and is tried again the next time the language is selected.
+1. On Android, if Gemini Nano isn't on the phone yet, it is downloaded first. That is why AI languages are offered before the model is there (turn this off with `autoDownload: false`). On iOS an app can't start the download, so AI languages stay hidden until Apple's model is ready.
+2. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
+3. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
+4. If this device can't translate into the language, or the download or the translation fails, the fallback language shows. Picking the language again, or calling `retry()`, tries again.
 
-A language of 27 short strings took about 9 seconds on a Galaxy S26 Ultra. `isLoadingTranslations` is `true` meanwhile. Note that passing `loadingFallback` to `RTLProvider` replaces the whole app with it for that time.
+"Picked" means `setLocale`, a change of a controlled `locale`, or `retry()`. Nothing is downloaded on app launch: if the saved or detected language needs the model and the model isn't on the phone, the fallback language shows with the status `error` until the user picks the language again or `retry()` is called. If you restore a controlled `locale` from your own storage, pass it from the first render, or restoring it counts as a pick.
+
+Each language's strings are applied as they arrive, so a slow language doesn't hold back the strings of your base language.
+
+### Showing progress
+
+`useExpoAITranslationStatus` tells you where the selected language is. Use it inside `RTLProvider`:
+
+```tsx
+import { Pressable, Text } from "expo-rtl";
+import { useExpoAITranslationStatus } from "expo-rtl/expo-ai";
+
+function TranslationBanner() {
+  const { status, progress, retry } = useExpoAITranslationStatus();
+  const percent = progress == null ? "" : ` ${Math.round(progress * 100)}%`;
+
+  if (status === "downloading") return <Text>Downloading languages…{percent}</Text>;
+  if (status === "translating") return <Text>Translating…{percent}</Text>;
+  if (status === "error") {
+    return (
+      <Pressable onPress={retry}>
+        <Text>Couldn't translate. Try again</Text>
+      </Pressable>
+    );
+  }
+  return null;
+}
+```
+
+| `status` | Meaning |
+|----------|---------|
+| `downloading` | The model is downloading. `progress` is the downloaded fraction from 0 to 1, or `null` when the system doesn't say |
+| `translating` | The language is being translated. `progress` is the share of strings done, from 0 to 1, or `null` when unknown |
+| `ready` | The language's strings are on screen. Also the answer for the base and bundled languages |
+| `error` | The download failed or made no progress for a minute, or translating failed. `retry()` tries again |
+| `unavailable` | This device can't translate into the language right now. `retry()` checks again |
+
+- `translating` is usually short (27 short strings took about 9 seconds on a Galaxy S26 Ultra), so a splash screen works.
+- `downloading` can take minutes. Show a screen the user can skip, or a banner. The download keeps going if they switch back to another language, and leaving the app only pauses it.
+- On `error`, show a retry button.
+
+Use the hook for all of this, not `loadingFallback`: passing `loadingFallback` to `RTLProvider` would replace the whole app with it for the whole download.
 
 ### Options
 
@@ -464,6 +507,7 @@ Pass the same object to `createExpoAITranslationLoader` and `useExpoAITranslatio
 | `locales` | `readonly string[]` | required | Locales the model may translate into. Exact tags: `"fr"` does not include `"fr-CA"` |
 | `bundledLocales` | `readonly string[]` | none | Locales you ship translations for. Always offered, never sent to the model |
 | `androidLocales` | `readonly string[]` | none | The subset of `locales` that may be translated on Android |
+| `autoDownload` | `boolean` | `true` | Android: download the model when the user picks an AI language and the model isn't on the phone yet. With `false`, AI languages are offered once the model is ready |
 | `context` | `string` | none | Short description of the app, given to the model |
 | `chunkSize` | `number` | `30` | Maximum number of strings per model request |
 | `cache` | `boolean` | `true` | Keep translations in AsyncStorage, when it is installed |
@@ -472,7 +516,7 @@ Pass the same object to `createExpoAITranslationLoader` and `useExpoAITranslatio
 
 ### Downloading the model
 
-On a new Android phone Gemini Nano may not be downloaded yet, and no AI languages are offered until it is. `useExpoAITranslationModel` tells you, and downloads the model when your app calls `download()`, never before:
+You don't need this for the automatic download. If you set `autoDownload: false`, or want a download button of your own, `useExpoAITranslationModel` gives you the state of the model and a `download()` function. It is the same download, whoever starts it:
 
 ```tsx
 import { Pressable, Text } from "expo-rtl";
@@ -506,8 +550,8 @@ function MoreLanguages() {
 | `unavailable` | This device can't run the model. `reason` says why, e.g. `"unsupported-device"` | `false` |
 | `error` | The download or the check failed. `error` has a `code` and a `message` | `true` on Android and web |
 
-- A download that reports no progress for a minute becomes an `error` with the code `ERR_DOWNLOAD_STALLED` (change the minute with `useExpoAITranslationModel({ stallTimeoutMs })`). It isn't cancelled: if it was only silent, `status` recovers by itself. `download()` cancels it and tries again.
-- Android stops the download when the app goes to the background. That arrives as an `error` too (`ERR_APP_BACKGROUND`).
+- A download that reports no progress for a minute becomes an `error` with the code `ERR_DOWNLOAD_STALLED` (for a download you start with `download()`, change the minute with `useExpoAITranslationModel({ stallTimeoutMs })`). It isn't cancelled: if it was only silent, `status` recovers by itself. `download()` cancels it and tries again.
+- Leaving the app pauses the download. It goes on when the user comes back.
 - All components share one state, and the download keeps going when the screen that started it is closed.
 - When the model becomes available, `useExpoAITranslationLocales` lists its languages right away, without being remounted.
 
@@ -515,9 +559,7 @@ function MoreLanguages() {
 
 - **Bundle Arabic and Hebrew yourself.** Apple's on-device model does not support Arabic, Hebrew, Persian, Urdu, Russian or Hindi (checked on macOS 27). Ship reviewed files for those and list them in `bundledLocales`. Nobody reviews what the model writes, so do the same for any language where the wording matters.
 - **Android can't say which languages its model knows.** You choose them in `androidLocales`. Try each one on a device before you list it.
-- **The language list doesn't watch the model on its own.** `useExpoAITranslationLocales` checks when it mounts, and again when a mounted `useExpoAITranslationModel` sees the model become available (after a download, or on returning from Settings with Apple Intelligence turned on). Without the model hook, the list updates the next time the component mounts.
-- **A language that is already selected doesn't reload after the download.** If it couldn't be translated because the model was missing, it shows in `fallbackLocale` until the user picks it again or restarts the app.
-- **"Can't translate" sticks until the app restarts.** A language that resolved to nothing because the device couldn't translate into it is cached by `RTLProvider` like any other.
+- **The language list doesn't watch the model on its own.** `useExpoAITranslationLocales` checks when it mounts, and again when the app sees the model become available. A download in the app is noticed by itself. A model that arrives another way (Apple Intelligence turned on in Settings) is noticed while `useExpoAITranslationStatus` or `useExpoAITranslationModel` is mounted; without them, the list updates the next time the component mounts.
 - **A partly translated language counts as finished.** Strings the model couldn't translate show in `fallbackLocale` and are not asked for again until `baseTranslations` changes. Only a language with no usable strings at all is retried.
 
 ## Mixing LTR and RTL in the Same Screen
@@ -742,9 +784,11 @@ Not a side-effect import — exports pre-wrapped, Uniwind-enabled versions of al
 |--------|------|-------------|
 | `createExpoAITranslationLoader(options)` | Factory | Returns a `loadTranslations` function for `RTLProvider` |
 | `useExpoAITranslationLocales(options)` | Hook | `{ locales, isChecking }`: the locales to show in a language picker |
+| `useExpoAITranslationStatus()` | Hook | `{ status, progress, retry }`: [where the selected language's translation is](#showing-progress) |
 | `useExpoAITranslationModel(options?)` | Hook | `{ status, progress, error, reason, canDownload, download }`: the state of the model and its [download](#downloading-the-model) |
 | `getExpoAITranslationAvailability(locale)` | Utility | `Promise` of expo-ai's `ModelAvailability` for that locale. Never starts a download. On Android it only says whether the model is ready |
 | `ExpoAITranslationOptions` | Type | [Options](#options) of the loader and `useExpoAITranslationLocales` |
+| `ExpoAITranslationStatus`, `ExpoAITranslationStatusValue` | Type | Result and status of `useExpoAITranslationStatus` |
 | `ExpoAITranslationModel`, `ExpoAITranslationModelOptions`, `ExpoAITranslationModelStatus` | Type | Result, options and status of `useExpoAITranslationModel` |
 
 ## License
