@@ -39,13 +39,18 @@ function pluralRulesFor(locale: string): Intl.PluralRules | null {
   }
 }
 
-function describePlural(rules: Intl.PluralRules, category: string): string {
-  const examples: number[] = [];
-  for (let n = 0; n <= 200 && examples.length < 4; n++) {
-    if (rules.select(n) === category) examples.push(n);
+/** The whole numbers from 0 to 200 that the locale puts in `category`. */
+function numbersIn(rules: Intl.PluralRules, category: string): number[] {
+  const numbers: number[] = [];
+  for (let n = 0; n <= 200; n++) {
+    if (rules.select(n) === category) numbers.push(n);
   }
-  return examples.length > 0
-    ? `Plural form "${category}": the wording used when the number is ${examples.join(", ")}.`
+  return numbers;
+}
+
+function describePlural(category: string, numbers: number[]): string {
+  return numbers.length > 0
+    ? `Plural form "${category}": the wording used when the number is ${numbers.slice(0, 4).join(", ")}.`
     : `Plural form "${category}".`;
 }
 
@@ -56,16 +61,28 @@ function pluralEntry(
   otherText: string,
   rules: Intl.PluralRules | null
 ): Entry {
-  const own = placeholdersOf(text);
+  const categories: string[] = rules?.resolvedOptions().pluralCategories ?? [];
+  const numbers = rules && categories.includes(category) ? numbersIn(rules, category) : null;
+  const inText = placeholdersOf(text);
+  const inOther = placeholdersOf(otherText);
+
+  // "one" is also 0 in French and 21 in Russian: a source like "1 item" would
+  // show that 1 for those numbers, so such a form is translated from `_other`.
+  const needsCount =
+    numbers != null && numbers.length > 1 && !inText.includes("count") && inOther.includes("count");
+  const source = needsCount ? otherText : text;
+  const own = needsCount ? inOther : inText;
+  // A form used for a single number can spell it out ("two items" is one word in Arabic).
+  const countOptional = numbers ? numbers.length === 1 : COUNT_OPTIONAL.has(category);
+
   const entry: Entry = {
     id: JSON.stringify(path),
     path,
-    text,
-    required: COUNT_OPTIONAL.has(category) ? own.filter((name) => name !== "count") : own,
-    allowed: Array.from(new Set([...own, ...placeholdersOf(otherText)])),
+    text: source,
+    required: countOptional ? own.filter((name) => name !== "count") : own,
+    allowed: Array.from(new Set([...inText, ...inOther])),
   };
-  const categories: string[] = rules?.resolvedOptions().pluralCategories ?? [];
-  if (rules && categories.includes(category)) entry.description = describePlural(rules, category);
+  if (numbers) entry.description = describePlural(category, numbers);
   return entry;
 }
 

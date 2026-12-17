@@ -49,6 +49,17 @@ describe("buildEntries", () => {
     );
   });
 
+  it.each(["fr", "pt", "ru"])("%s translates _one from _other, because it isn't only used for 1", (locale) => {
+    const one = entryAt(buildEntries(plurals, locale), "cart.items_one");
+    expect(one.text).toBe("{{count}} items in {{shop}}");
+    expect(isValidTranslation("1 article dans {{shop}}", one)).toBe(false);
+    expect(isValidTranslation("{{count}} article dans {{shop}}", one)).toBe(true);
+  });
+
+  it.each(["de", "ar"])("%s keeps the _one text, because it is only used for 1", (locale) => {
+    expect(entryAt(buildEntries(plurals, locale), "cart.items_one").text).toBe("1 item");
+  });
+
   it("is not a plural family without both _one and _other", () => {
     const entries = buildEntries({ size_other: "Other size" }, "ar");
     expect(keysOf(entries)).toEqual(["size_other"]);
