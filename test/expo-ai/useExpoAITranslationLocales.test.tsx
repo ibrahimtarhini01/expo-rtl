@@ -109,9 +109,36 @@ describe("on Android", () => {
     expect(getAvailability.mock.calls).toEqual([[{}]]);
   });
 
-  it("offers none of them while the model isn't ready", async () => {
-    getAvailability.mockResolvedValue({ status: "downloadable", progress: null });
-    await expect(offered({ ...options, androidLocales: ["fr", "de"] })).resolves.toEqual(["en", "ar"]);
+  describe("while the model isn't downloaded", () => {
+    const module = jest.requireMock("expo-ai") as { prepareAsync?: unknown };
+    const android = { ...options, androidLocales: ["fr", "de"] };
+    beforeEach(() => {
+      module.prepareAsync = jest.fn();
+    });
+    afterEach(() => {
+      delete module.prepareAsync;
+    });
+
+    it.each(["downloadable", "downloading"])("offers them while the model is %s, since a pick downloads it", async (status) => {
+      getAvailability.mockResolvedValue({ status, progress: null });
+      await expect(offered(android)).resolves.toEqual(["en", "ar", "fr", "de"]);
+    });
+
+    it("offers none of them with autoDownload: false", async () => {
+      getAvailability.mockResolvedValue({ status: "downloadable", progress: null });
+      await expect(offered({ ...android, autoDownload: false })).resolves.toEqual(["en", "ar"]);
+    });
+
+    it("offers none of them when expo-ai can't download the model", async () => {
+      delete module.prepareAsync;
+      getAvailability.mockResolvedValue({ status: "downloadable", progress: null });
+      await expect(offered(android)).resolves.toEqual(["en", "ar"]);
+    });
+
+    it("offers none of them while the model is unavailable", async () => {
+      getAvailability.mockResolvedValue(unavailable("unsupported-device"));
+      await expect(offered(android)).resolves.toEqual(["en", "ar"]);
+    });
   });
 });
 

@@ -25,6 +25,13 @@ export interface ExpoAITranslationOptions {
    * can't report which languages it knows, so none are enabled by default.
    */
   androidLocales?: readonly string[];
+  /**
+   * On Android, download the on-device model when the user picks an AI
+   * language while it isn't downloaded yet, then translate. Never on launch.
+   * Defaults to true. Set it to false to offer AI languages only once the
+   * model is ready (download it with `useExpoAITranslationModel`).
+   */
+  autoDownload?: boolean;
   /** Short description of the app, given to the model as context. */
   context?: string;
   /** Maximum number of strings per model request. Defaults to 30. */

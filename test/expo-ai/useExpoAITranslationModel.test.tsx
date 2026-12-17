@@ -214,7 +214,7 @@ describe("downloading", () => {
   });
 
   it.each([
-    ["an error with a code", coded("ERR_APP_BACKGROUND", "The app left the foreground"), { code: "ERR_APP_BACKGROUND", message: "The app left the foreground" }],
+    ["an error with a code", coded("ERR_PREPARATION_FAILED", "Preparation failed"), { code: "ERR_PREPARATION_FAILED", message: "Preparation failed" }],
     ["an error without one", new Error("boom"), { code: "ERR_DOWNLOAD_FAILED", message: "boom" }],
     ["something that isn't an error", "nope", { code: "ERR_DOWNLOAD_FAILED", message: "nope" }],
   ])("is an error after %s", async (_, thrown, error) => {
@@ -395,10 +395,10 @@ describe("coming back to the app", () => {
   it.each(["downloadable", "downloading"])("keeps a download's error while the model is %s", async (status) => {
     const hook = await mount();
     await download(hook);
-    await fail(downloads[0], coded("ERR_APP_BACKGROUND"));
+    await fail(downloads[0], coded("ERR_PREPARATION_FAILED"));
     getAvailability.mockResolvedValue(pending(status));
     await returnToApp();
-    expect(hook.result.current).toMatchObject({ status: "error", error: { code: "ERR_APP_BACKGROUND" } });
+    expect(hook.result.current).toMatchObject({ status: "error", error: { code: "ERR_PREPARATION_FAILED" } });
   });
 
   it.each([
@@ -407,7 +407,7 @@ describe("coming back to the app", () => {
   ])("replaces a download's error once the model is %s", async (status, answer) => {
     const hook = await mount();
     await download(hook);
-    await fail(downloads[0], coded("ERR_APP_BACKGROUND"));
+    await fail(downloads[0], coded("ERR_PREPARATION_FAILED"));
     getAvailability.mockResolvedValue(answer);
     await returnToApp();
     expect(hook.result.current).toMatchObject({ status, error: null });
@@ -489,6 +489,74 @@ describe("where the app can't start a download", () => {
   });
 });
 
+describe("leaving the app during a download", () => {
+  // The preset's AppState mock has a jest.fn where the real module has a string.
+  const appState = AppState as unknown as { currentState: unknown };
+  const original = appState.currentState;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    appState.currentState = "background";
+  });
+  afterEach(() => {
+    appState.currentState = original;
+  });
+
+  const leave = async (attempt: Download) => {
+    await fail(attempt, coded("ERR_APP_BACKGROUND"));
+    await wait(300);
+  };
+
+  it("goes on when the app comes back, without showing an error", async () => {
+    const hook = await mount();
+    await download(hook);
+    await progress(downloads[0], 0.3);
+    await leave(downloads[0]);
+    expect(downloads).toHaveLength(1);
+    expect(hook.result.current).toMatchObject({ status: "downloading", progress: 0.3, canDownload: false });
+
+    appState.currentState = "active";
+    await returnToApp();
+    expect(downloads).toHaveLength(2);
+    expect(downloads[1].options.signal.aborted).toBe(false);
+    await finish(downloads[1]);
+    expect(hook.result.current.status).toBe("available");
+  });
+
+  it("doesn't count the time in the background as a stall", async () => {
+    const hook = await mount();
+    await download(hook);
+    await leave(downloads[0]);
+    await wait(10 * 60_000);
+    expect(hook.result.current.status).toBe("downloading");
+  });
+
+  it("gives up after five times in a row", async () => {
+    const hook = await mount();
+    await download(hook);
+    for (let i = 0; i < 5; i++) {
+      await leave(downloads[i]);
+      await returnToApp();
+    }
+    expect(downloads).toHaveLength(6);
+    await fail(downloads[5], coded("ERR_APP_BACKGROUND"));
+    expect(hook.result.current).toMatchObject({ status: "error", error: { code: "ERR_APP_BACKGROUND" } });
+  });
+
+  it("counts again after progress", async () => {
+    const hook = await mount();
+    await download(hook);
+    for (let i = 0; i < 5; i++) {
+      await leave(downloads[i]);
+      await returnToApp();
+    }
+    await progress(downloads[5], 0.5);
+    await leave(downloads[5]);
+    await returnToApp();
+    expect(downloads).toHaveLength(7);
+    expect(hook.result.current.status).toBe("downloading");
+  });
+});
+
 describe("the language picker", () => {
   const options: ExpoAITranslationOptions = {
     baseLocale: "en",
@@ -497,6 +565,8 @@ describe("the language picker", () => {
     androidLocales: ["fr", "de"],
     bundledLocales: ["ar"],
     cache: false,
+    // Otherwise a downloadable model is offered already: picking it downloads it.
+    autoDownload: false,
   };
 
   it("lists the AI languages once the download finishes, without being remounted", async () => {

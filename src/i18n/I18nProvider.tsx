@@ -3,6 +3,7 @@ import { DirectionProvider } from "../context/DirectionContext";
 import { directionForLocale } from "./localeDirection";
 import { buildFallbackChain } from "./buildFallbackChain";
 import { detectDeviceLocale } from "./detectLocale";
+import { getLoaderController } from "./loaderController";
 import { loadPersistedLocale, persistLocale } from "./localeStorage";
 import type { TranslationMap, Translations } from "./types";
 
@@ -38,6 +39,23 @@ export const I18nActionsContext = createContext<I18nActionsValue | typeof UNSET>
  * @internal
  */
 export const I18nStateContext = createContext<I18nStateValue | typeof UNSET>(UNSET);
+
+/**
+ * What `useExpoAITranslationStatus` reads about the loader.
+ * @internal
+ */
+export interface I18nLoaderValue {
+  loadTranslations: ((locale: string) => Promise<TranslationMap>) | undefined;
+  locale: string;
+  isLocaleReady: boolean;
+  /** The maps the provider has applied, by locale, as the loader returned them. */
+  loaded: Translations;
+  /** Loads `locale` again if its last load failed, as if the user picked it. */
+  retry: (locale: string) => void;
+}
+
+/** @internal */
+export const I18nLoaderContext = createContext<I18nLoaderValue | null>(null);
 
 export interface RTLProviderProps {
   /** Controlled locale — app manages state externally */
@@ -153,6 +171,46 @@ export function RTLProvider({
   const [isLoadingTranslations, setIsLoadingTranslations] = useState(false);
   const loadedRef = useRef<Set<string>>(new Set());
 
+  // Only loaders that expose a controller (expo-rtl/expo-ai's) learn which
+  // locale the user picked. Other loaders are called exactly as before.
+  const controller = useMemo(() => getLoaderController(loadTranslations), [loadTranslations]);
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  /** Loads again the locales whose last load failed in a way a new load may fix. */
+  const reloadStale = useCallback(() => {
+    const current = controllerRef.current;
+    if (!current) return;
+    let dropped = false;
+    for (const loc of Array.from(loadedRef.current)) {
+      if (!current.isStale(loc)) continue;
+      loadedRef.current.delete(loc);
+      dropped = true;
+    }
+    if (dropped) setReloadNonce((n) => n + 1);
+  }, []);
+
+  const pick = useCallback(
+    (loc: string) => {
+      if (!controllerRef.current) return;
+      controllerRef.current.pick(loc);
+      reloadStale();
+    },
+    [reloadStale]
+  );
+
+  useEffect(() => controller?.subscribe(reloadStale), [controller, reloadStale]);
+
+  // A new controlled `locale` is a pick. Declared before the load effect, so the
+  // pick is known when the load starts.
+  const previousControlledRef = useRef(controlledLocale);
+  useEffect(() => {
+    if (previousControlledRef.current === controlledLocale) return;
+    previousControlledRef.current = controlledLocale;
+    if (controlledLocale != null) pick(controlledLocale);
+  }, [controlledLocale, pick]);
+
   useEffect(() => {
     if (!loadTranslations) return;
 
@@ -168,18 +226,34 @@ export function RTLProvider({
     // Only show loading state for the active locale
     setIsLoadingTranslations(!loadedRef.current.has(activeLocale));
 
-    Promise.all(
-      toLoad.map((loc) =>
-        loadTranslations(loc)
-          .then((map) => ({ loc, map }))
-          .catch((err) => {
-            if (__DEV__) {
-              console.warn(`[expo-rtl] Failed to load translations for "${loc}":`, err);
-            }
-            return { loc, map: null };
-          })
-      )
-    ).then((results) => {
+    const loads = toLoad.map((loc) =>
+      loadTranslations(loc)
+        .then((map) => ({ loc, map }))
+        .catch((err) => {
+          if (__DEV__) {
+            console.warn(`[expo-rtl] Failed to load translations for "${loc}":`, err);
+          }
+          return { loc, map: null };
+        })
+    );
+
+    if (controller) {
+      // A locale may take minutes (a model download): apply each one as it
+      // arrives, so the base language shows meanwhile. A failed locale counts as
+      // loaded too, so effect re-runs don't retry it; a pick or the controller does.
+      let pending = loads.length;
+      for (const load of loads) {
+        load.then(({ loc, map }) => {
+          if (cancelled) return;
+          loadedRef.current.add(loc);
+          if (map) setAsyncTranslations((prev) => ({ ...prev, [loc]: map }));
+          if (--pending === 0) setIsLoadingTranslations(false);
+        });
+      }
+      return () => { cancelled = true; };
+    }
+
+    Promise.all(loads).then((results) => {
       if (cancelled) return;
       // Mutate the ref outside the setState updater — updaters must be pure
       // (React may call them more than once in Strict Mode).
@@ -197,7 +271,7 @@ export function RTLProvider({
     });
 
     return () => { cancelled = true; };
-  }, [fallbackChain, activeLocale, loadTranslations]);
+  }, [fallbackChain, activeLocale, loadTranslations, controller, reloadNonce]);
 
   // Merge static + async translations (static takes precedence)
   const mergedTranslations = useMemo(() => {
@@ -222,12 +296,13 @@ export function RTLProvider({
         }
         return;
       }
+      pick(newLocale);
       setInternalLocale(newLocale);
       if (shouldPersist) {
         persistLocale(newLocale);
       }
     },
-    [isControlled, shouldPersist]
+    [isControlled, shouldPersist, pick]
   );
 
   const direction = useMemo(() => directionForLocale(activeLocale), [activeLocale]);
@@ -252,6 +327,17 @@ export function RTLProvider({
     [activeLocale, fallbackChain, mergedTranslations, isLocaleReady, isLoadingTranslations]
   );
 
+  const loaderValue = useMemo<I18nLoaderValue>(
+    () => ({
+      loadTranslations,
+      locale: activeLocale,
+      isLocaleReady,
+      loaded: asyncTranslations,
+      retry: pick,
+    }),
+    [loadTranslations, activeLocale, isLocaleReady, asyncTranslations, pick]
+  );
+
   const content =
     isLoadingTranslations && loadingFallback != null ? loadingFallback : children;
 
@@ -261,7 +347,11 @@ export function RTLProvider({
     React.createElement(
       I18nStateContext.Provider,
       { value: stateValue },
-      React.createElement(DirectionProvider, { dir: direction, children: content })
+      React.createElement(
+        I18nLoaderContext.Provider,
+        { value: loaderValue },
+        React.createElement(DirectionProvider, { dir: direction, children: content })
+      )
     )
   );
 }

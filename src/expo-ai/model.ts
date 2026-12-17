@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import type { ModelAvailability } from "expo-ai";
 import { getExpoAI } from "./availability";
+import { MAX_BACKGROUND_RETRIES, errorCode, waitForForeground } from "./foreground";
 
 export type ExpoAITranslationModelStatus =
   | "checking"
@@ -167,9 +168,14 @@ function failDownload(error: ModelError): void {
   downloadFailed = true;
 }
 
-function download(stallTimeoutMs: number): void {
+/**
+ * Starts a `prepareAsync` call, cancelling a stalled one. Not gated on
+ * `canDownload`: the state may still be "checking" when a picked language
+ * starts the download.
+ */
+function begin(stallTimeoutMs: number): void {
   const prepare = getPrepare();
-  if (!prepare || !state.canDownload) return;
+  if (!prepare) return;
 
   const stalled = attempt;
   endAttempt();
@@ -177,6 +183,7 @@ function download(stallTimeoutMs: number): void {
 
   const current: Attempt = { controller: new AbortController(), timer: undefined, stalled: false };
   attempt = current;
+  let backgroundRetries = 0;
 
   // A stalled download isn't cancelled: it may only have stopped reporting, and
   // late progress or a late finish still counts. A retry cancels it.
@@ -190,40 +197,64 @@ function download(stallTimeoutMs: number): void {
       });
     }, stallTimeoutMs);
   };
+
+  const run = () => {
+    // The executor turns a synchronous throw into a rejection
+    new Promise<ModelAvailability>((resolve) =>
+      resolve(
+        prepare({
+          allowDownload: true,
+          signal: current.controller.signal,
+          onProgress: (progress) => {
+            if (attempt !== current) return;
+            current.stalled = false;
+            backgroundRetries = 0;
+            restartStallTimer();
+            setState("downloading", { progress });
+          },
+        })
+      )
+    ).then(
+      (result) => {
+        if (attempt !== current) return;
+        endAttempt();
+        if (result.status === "available") return setState("available");
+        if (result.status === "unavailable") return setState("unavailable", { reason: result.reason });
+        failDownload({
+          code: "ERR_DOWNLOAD_INCOMPLETE",
+          message: `The download ended, but the on-device model is still ${result.status}.`,
+        });
+      },
+      (error) => {
+        if (attempt !== current) return;
+        // Leaving the app cancels the download. It goes on when the app comes
+        // back: calling prepareAsync again re-attaches to ML Kit's download.
+        if (errorCode(error) === "ERR_APP_BACKGROUND" && backgroundRetries < MAX_BACKGROUND_RETRIES) {
+          backgroundRetries++;
+          clearTimeout(current.timer);
+          waitForForeground().then(() => {
+            if (attempt !== current) return;
+            current.controller = new AbortController();
+            restartStallTimer();
+            run();
+          });
+          return;
+        }
+        endAttempt();
+        failDownload(toError(error, "ERR_DOWNLOAD_FAILED"));
+      }
+    );
+  };
+
   restartStallTimer();
   setState("downloading");
+  run();
+}
 
-  // The executor turns a synchronous throw into a rejection
-  new Promise<ModelAvailability>((resolve) =>
-    resolve(
-      prepare({
-        allowDownload: true,
-        signal: current.controller.signal,
-        onProgress: (progress) => {
-          if (attempt !== current) return;
-          current.stalled = false;
-          restartStallTimer();
-          setState("downloading", { progress });
-        },
-      })
-    )
-  ).then(
-    (result) => {
-      if (attempt !== current) return;
-      endAttempt();
-      if (result.status === "available") return setState("available");
-      if (result.status === "unavailable") return setState("unavailable", { reason: result.reason });
-      failDownload({
-        code: "ERR_DOWNLOAD_INCOMPLETE",
-        message: `The download ended, but the on-device model is still ${result.status}.`,
-      });
-    },
-    (error) => {
-      if (attempt !== current) return;
-      endAttempt();
-      failDownload(toError(error, "ERR_DOWNLOAD_FAILED"));
-    }
-  );
+/** The manual download behind `download()`, offered only while `canDownload` is true. */
+function download(stallTimeoutMs: number): void {
+  if (!getPrepare() || !state.canDownload) return;
+  begin(stallTimeoutMs);
 }
 
 function subscribe(listener: () => void): () => void {
@@ -236,8 +267,11 @@ function subscribe(listener: () => void): () => void {
 const getState = () => state;
 const getRevision = () => revision;
 
-/** Checks the model now and whenever the app comes back to the foreground. */
-function watch(): () => void {
+/**
+ * Checks the model now and whenever the app comes back to the foreground.
+ * @internal
+ */
+export function watch(): () => void {
   if (watchers++ === 0) {
     appStateSubscription = AppState.addEventListener("change", (next) => {
       if (next === "active") check();
@@ -250,6 +284,74 @@ function watch(): () => void {
       appStateSubscription = null;
     }
   };
+}
+
+/** Whether this platform and expo-ai can download the model from the app. @internal */
+export function canPrepareModel(): boolean {
+  return getPrepare() !== null;
+}
+
+/** Starts the download for a picked language, unless one is already running. @internal */
+export function startModelDownload(): void {
+  if (attempt === null) begin(DEFAULT_STALL_TIMEOUT_MS);
+}
+
+/** Whether a download is running, stalled ones included. @internal */
+export function isModelDownloadRunning(): boolean {
+  return attempt !== null;
+}
+
+/** Whether the running download has made no progress for a while. @internal */
+export function isModelDownloadStalled(): boolean {
+  return attempt?.stalled === true;
+}
+
+/** Cancels a stalled download and starts a new one, or starts one after a failure. @internal */
+export function retryModelDownload(): void {
+  download(DEFAULT_STALL_TIMEOUT_MS);
+}
+
+/**
+ * Settles when the running download does: resolves once the model is available
+ * or unavailable, rejects with the download's error. Keeps waiting while the
+ * download is stalled, since late progress or a retry may still finish it.
+ * @internal
+ */
+export function waitForModelDownload(): Promise<"available" | "unavailable"> {
+  return new Promise((resolve, reject) => {
+    let unsubscribe: () => void = () => {};
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      if (state.status === "available" || state.status === "unavailable") {
+        settled = true;
+        unsubscribe();
+        resolve(state.status);
+      } else if (attempt === null) {
+        settled = true;
+        unsubscribe();
+        const error = state.error ?? { code: "ERR_DOWNLOAD_FAILED", message: "The model download ended." };
+        reject(Object.assign(new Error(error.message), { code: error.code }));
+      }
+    };
+    unsubscribe = subscribe(settle);
+    settle();
+  });
+}
+
+/** Calls `listener` each time the model becomes available. @internal */
+export function subscribeModelRevision(listener: () => void): () => void {
+  let seen = revision;
+  return subscribe(() => {
+    if (revision === seen) return;
+    seen = revision;
+    listener();
+  });
+}
+
+/** @internal */
+export function useModelState(): Omit<ExpoAITranslationModel, "download"> {
+  return useSyncExternalStore(subscribe, getState, getState);
 }
 
 /**
@@ -275,11 +377,12 @@ export function resetExpoAITranslationModel(): void {
 
 /**
  * The state of the phone's translation model, and the function that downloads
- * it. On a new Android phone the model may not be downloaded yet, and no AI
- * languages are offered until it is.
+ * it. On a new Android phone the model may not be downloaded yet.
  *
- * Nothing is downloaded until `download()` is called. Once the model is ready,
- * `useExpoAITranslationLocales` lists its languages without being remounted.
+ * On Android a download also starts when the user picks an AI language (see
+ * `autoDownload`), never on launch. `download()` starts one from your own
+ * button. Once the model is ready, `useExpoAITranslationLocales` lists its
+ * languages without being remounted.
  *
  * All components share one state. The `stallTimeoutMs` of the hook whose
  * `download()` is called applies to that download.
