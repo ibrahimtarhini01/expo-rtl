@@ -202,13 +202,15 @@ export function RTLProvider({
 
   useEffect(() => controller?.subscribe(reloadStale), [controller, reloadStale]);
 
-  // A new controlled `locale` is a pick. Declared before the load effect, so the
-  // pick is known when the load starts.
+  // A controlled `locale` that changes is a pick. The first value after none is
+  // the app restoring its saved locale, which is not. Declared before the load
+  // effect, so the pick is known when the load starts.
   const previousControlledRef = useRef(controlledLocale);
   useEffect(() => {
-    if (previousControlledRef.current === controlledLocale) return;
+    const previous = previousControlledRef.current;
+    if (previous === controlledLocale) return;
     previousControlledRef.current = controlledLocale;
-    if (controlledLocale != null) pick(controlledLocale);
+    if (previous != null && controlledLocale != null) pick(controlledLocale);
   }, [controlledLocale, pick]);
 
   useEffect(() => {

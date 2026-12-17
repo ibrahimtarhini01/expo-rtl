@@ -166,6 +166,22 @@ describe("picking a language", () => {
     expect(screen.getByText("~Save")).toBeTruthy();
   });
 
+  it("doesn't download when a controlled locale first arrives after mount", async () => {
+    const loadTranslations = createExpoAITranslationLoader(options);
+    const view = render(<App loadTranslations={loadTranslations} />);
+    await flush();
+    view.rerender(<App loadTranslations={loadTranslations} locale="fr" />);
+    await flush();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(status.status).toBe("error");
+
+    view.rerender(<App loadTranslations={loadTranslations} locale="en" />);
+    await flush();
+    view.rerender(<App loadTranslations={loadTranslations} locale="fr" />);
+    await flush();
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
   it("doesn't download with autoDownload: false", async () => {
     render(
       <App loadTranslations={createExpoAITranslationLoader({ ...options, autoDownload: false })} defaultLocale="en" />

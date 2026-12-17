@@ -182,7 +182,7 @@ When `loadTranslations` is provided:
 7. `loadedRef` (useRef) tracks loaded locales to avoid re-fetches across re-renders
 
 A loader can carry a `LoaderController` under a symbol (`loaderController.ts`). Only `expo-rtl/expo-ai`'s does, the core never imports that entry point, and loaders without one behave as listed above. With one:
-- `setLocale`, a change of a controlled `locale` and `retry()` are reported to it as a pick. The locale the provider starts with (default, persisted or detected) is not.
+- `setLocale`, a change of a controlled `locale` and `retry()` are reported to it as a pick. The locale the provider starts with (default, persisted or detected) is not, and neither is the first controlled `locale` after `undefined`.
 - Each locale's strings are applied as they arrive instead of after `Promise.all`, so a locale that downloads for minutes doesn't hold back the base strings. `isLoadingTranslations` still stays `true` until all have settled.
 - A locale whose load failed counts as loaded, so effect re-runs don't retry it. On a pick, or when the controller signals (the model became available), the locales it reports as stale are loaded again.
 

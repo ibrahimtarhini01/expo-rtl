@@ -453,7 +453,7 @@ Pass the loader to `loadTranslations` itself. Wrapped in another function, it st
 3. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
 4. If this device can't translate into the language, or the download or the translation fails, the fallback language shows. Picking the language again, or calling `retry()`, tries again.
 
-"Picked" means `setLocale`, a change of a controlled `locale`, or `retry()`. Nothing is downloaded on app launch: if the saved or detected language needs the model and the model isn't on the phone, the fallback language shows with the status `error` until the user picks the language again or `retry()` is called. If you restore a controlled `locale` from your own storage, pass it from the first render, or restoring it counts as a pick.
+"Picked" means `setLocale`, a change of a controlled `locale`, or `retry()`. Nothing is downloaded on app launch: if the saved or detected language needs the model and the model isn't on the phone, the fallback language shows with the status `error` until the user picks the language again or `retry()` is called. If you restore a controlled `locale` from your own storage, leave it `undefined` until it is read: going from `"en"` to the saved language counts as a pick.
 
 Each language's strings are applied as they arrive, so a slow language doesn't hold back the strings of your base language.
 
