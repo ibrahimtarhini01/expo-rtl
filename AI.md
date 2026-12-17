@@ -63,6 +63,14 @@ expo-rtl/src/
 │   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
 │   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
 │   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
+├── expo-ai/
+│   ├── index.ts                # expo-rtl/expo-ai entry point (opt-in on-device translation)
+│   ├── loader.ts               # createExpoAITranslationLoader: a loadTranslations for RTLProvider
+│   ├── useExpoAITranslationLocales.ts # Hook: the locales to offer in a language picker
+│   ├── availability.ts         # Guarded require("expo-ai") + per-locale availability check
+│   ├── options.ts              # ExpoAITranslationOptions, isAILocale()
+│   ├── strings.ts              # Flatten/rebuild maps, plural entries, placeholder validation, chunking, hashing
+│   └── cache.ts                # AsyncStorage cache per locale + hash of the base translations
 ├── nativewind/
 │   ├── interop.ts              # cssInterop() registration for all 22 components
 │   └── css-interop.d.ts        # Type declaration for react-native-css-interop
@@ -213,6 +221,20 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 
 `FlatList` and `SectionList` are generic (`<T>`) components implemented as hand-typed `forwardRef` casts (not `createRTLComponent`), so they're wrapped the same way at runtime but get a hand-written generic type signature instead of flowing through `withUniwind`'s automatic prop-type inference. `Button` has no `style` prop and is re-exported unwrapped.
 
+### On-device translation (expo-ai)
+
+`expo-rtl/expo-ai` (`src/expo-ai/`) adds no provider of its own: it produces a `loadTranslations` function for `RTLProvider` and a hook for the language picker. Design decisions:
+
+- **Guarded require, even though it is an opt-in entry point.** Unlike `nativewind/` and `uniwind/`, nothing here imports `expo-ai` at runtime at module level. `getExpoAI()` does the `require()`, so an app without the package offers no AI languages instead of failing. Only type imports are top-level.
+- **Resolve `{}` vs reject.** `RTLProvider` marks a locale loaded when its loader resolves and retries it when the loader rejects. So the loader resolves `{}` for "never on this device" (not an AI locale, or availability `unavailable`) and rejects for "not yet" (model downloading, errors that aren't about the strings, no usable string at all).
+- **Language support is asked per locale except on Android.** `languageRequirements()` passes `outputLanguage` on iOS and web. Android answers `language-support-unknown` whenever a language is named, so none is named there and the app opts languages in with `androidLocales`. Never derive Android support from the availability result.
+- **One request at a time, app-wide.** Apple rejects overlapping requests on the system model, so `loader.ts` has a module-level queue. It is held per request, not per language, so a newly picked language isn't stuck behind the rest of the previous one. Jobs are also deduplicated per locale.
+- **Batches.** Strings are sent as `{ s0, s1, … }` with a JSON schema requiring every key, at most `chunkSize` strings and about half the context window in characters. A failure that is about the strings (context window, refusal, invalid response) or a timeout splits the batch in half; a single string that still fails is dropped. `ERR_APP_BACKGROUND` waits for the foreground and retries.
+- **Validation before display.** A translation must contain the source's `{{placeholders}}` and no unknown ones (`isValidTranslation`), otherwise it is dropped and `t()` falls back. `{{count}}` is optional only in plural forms that can spell the number out.
+- **Plural families** (`key_one` + `key_other`) gain the categories the target language has, from `Intl.PluralRules`. A form used for several numbers is translated from `_other` when its own text has no `{{count}}` ("1 item" would otherwise show for 21 in Russian). Without `Intl.PluralRules` (Hermes on Android) no forms are added.
+- **Cache.** One AsyncStorage record per `locale` + hash of `baseTranslations`, written after every request so a job resumes. `done: true` means every string was translated or dropped. Bump `VERSION` in `cache.ts` when the prompt or the record shape changes. The hook offers a locale with a `done` record without asking the model.
+- **`generateAsync` is called through a local `Generate` type** (cast via `unknown`), and the peer range is `>=0.3`. A breaking change in expo-ai 0.x won't fail typecheck, so re-test on a device when bumping it.
+
 ## Entry points
 
 | Import path | Use case |
@@ -221,6 +243,7 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | `expo-rtl/i18n` | i18n only — RTLProvider, useRTL, formatting, detection, no components |
 | `expo-rtl/nativewind` | Side-effect import — registers cssInterop for all 22 components |
 | `expo-rtl/uniwind` | Exports pre-wrapped, Uniwind-enabled versions of all 22 components (not a side-effect import) |
+| `expo-rtl/expo-ai` | On-device translation — loader for `RTLProvider`, language-picker hook, availability check |
 
 ## Component inventory (22 components)
 
@@ -305,7 +328,7 @@ Logical (swapped because I18nManager is always LTR):
 
 9. **Async loading effect dependencies**: The `fallbackChain` array is memoized via `useMemo`, and `loadedRef` prevents re-fetches. This avoids infinite loops in the loading effect.
 
-10. **Optional dependencies use try/catch require()**: `expo-localization`, `@react-native-async-storage/async-storage` and `react-native-safe-area-context` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps. A top-level `import` of one (even through a re-exported component) makes it required for every app that imports `expo-rtl`; `test/components/safeAreaViewFallback.test.tsx` pins this for safe-area-context. Metro only tolerates a missing module inside `try` when `transformer.allowOptionalDependencies` is on: Expo's Metro config enables it, bare React Native's default config does not.
+10. **Optional dependencies use try/catch require()**: `expo-localization`, `@react-native-async-storage/async-storage`, `react-native-safe-area-context` and `expo-ai` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps. A top-level `import` of one (even through a re-exported component) makes it required for every app that imports `expo-rtl`; `test/components/safeAreaViewFallback.test.tsx` pins this for safe-area-context. Metro only tolerates a missing module inside `try` when `transformer.allowOptionalDependencies` is on: Expo's Metro config enables it, bare React Native's default config does not.
 
 11. **Logical properties are swapped in RTL**: Unlike the common approach of leaving `marginStart`/`marginEnd` untouched, expo-rtl swaps them because `I18nManager` is always LTR. This is essential for NativeWind compatibility.
 
@@ -316,7 +339,8 @@ Logical (swapped because I18nManager is always LTR):
 `npm test` runs Jest (`@react-native/jest-preset`, React Native Testing Library) over `test/`:
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
-- `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
+- `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
+- `test/expo-ai/`: the loader (batching, retries, cache, queue), string handling (plurals, placeholder validation), `useExpoAITranslationLocales`, and the entry point without `expo-ai` installed. `expo-ai` is mocked; no test talks to a real model
 - `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
@@ -335,8 +359,8 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 ## Dependencies
 
 - **Peer**: `react >= 18`, `react-native >= 0.72`
-- **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`, `uniwind >= 1`
-- **Dev**: `@types/react`, `typescript`, `uniwind` (for typechecking `src/uniwind/index.tsx` — not a runtime dependency of the built package); for tests: `jest`, `babel-jest`, `@types/jest`, `@react-native/babel-preset`, `@react-native/jest-preset` (react-native no longer ships its own Jest preset), `@testing-library/react-native`, `react-test-renderer`
+- **Optional peer**: `react-native-safe-area-context >= 4.0.0`, `expo-localization >= 5.0.0`, `@react-native-async-storage/async-storage >= 1.17.0`, `nativewind`, `react-native-css-interop`, `uniwind >= 1`, `expo-ai >= 0.3`
+- **Dev**: `@types/react`, `typescript`, `uniwind` and `expo-ai` (for typechecking `src/uniwind/index.tsx` and `src/expo-ai/` — not runtime dependencies of the built package); for tests: `jest`, `babel-jest`, `@types/jest`, `@react-native/babel-preset`, `@react-native/jest-preset` (react-native no longer ships its own Jest preset), `@testing-library/react-native`, `react-test-renderer`
 - **Runtime**: Zero dependencies. Everything uses React Native and browser `Intl` APIs (supported by Hermes).
 
 ## How to add a new wrapped component

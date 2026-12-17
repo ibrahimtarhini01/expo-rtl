@@ -38,6 +38,7 @@ Includes a full **i18n system**: translations with interpolation and pluralizati
 - **Locale persistence** — saves locale choice to `AsyncStorage` (optional)
 - **Locale fallback chain** — regional fallbacks like `ar-EG → ar → en` auto-expanded from subtags
 - **Async translation loading** — lazy-load translations per locale via `loadTranslations`
+- **On-device translation** — optional `expo-rtl/expo-ai` entry point that translates your base language file with the phone's own AI model ([details and limits](#on-device-translation-with-expo-ai))
 - **Locale-aware formatting** — `formatNumber()` and `formatDate()` powered by `Intl`
 - **Type-safe translations** — autocomplete on `t()` keys via `TranslationKeys<typeof translations>`
 - **NativeWind support** — optional `className` interop with full RTL flipping
@@ -60,6 +61,7 @@ npm install expo-localization               # for auto-detecting device locale
 npm install @react-native-async-storage/async-storage  # for persisting locale
 npm install nativewind                     # for NativeWind v4
 npm install uniwind tailwindcss                  # for Uniwind
+npx expo install expo-ai                   # for on-device translation (needs a development build)
 ```
 
 ## Quick Start
@@ -376,6 +378,108 @@ formatDate(new Date());                              // "3/21/2026" (en) / "٢١
 formatDate(new Date(), { weekday: "long", month: "long", day: "numeric" });
 ```
 
+## On-device translation with expo-ai
+
+`expo-rtl/expo-ai` translates your app into other languages on the phone itself, using the system language model through [`expo-ai`](https://www.npmjs.com/package/expo-ai) (Gemini Nano on Android, Apple's model on iOS). You write one language file, there is no server and no API key.
+
+It is opt-in and experimental: `expo-ai` is pre-1.0, needs a development build (in Expo Go no AI languages are offered) and a device that has a system model. It has been tested with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra. It has not been run on iOS yet.
+
+### Usage
+
+```bash
+npx expo install expo-ai @react-native-async-storage/async-storage
+```
+
+```tsx
+import { RTLProvider, useRTL, View, Text, Pressable } from "expo-rtl";
+import {
+  createExpoAITranslationLoader,
+  useExpoAITranslationLocales,
+  type ExpoAITranslationOptions,
+} from "expo-rtl/expo-ai";
+import en from "./locales/en.json";
+import ar from "./locales/ar.json";
+
+const aiOptions: ExpoAITranslationOptions = {
+  baseLocale: "en",
+  baseTranslations: en,
+  bundledLocales: ["ar"], // you ship these, they are never sent to the model
+  locales: ["fr", "de", "es", "ja"], // the model may translate into these
+  androidLocales: ["fr", "de", "es", "ja"], // Android offers none unless listed here
+  context: "A grocery delivery app",
+};
+
+// Create it once, outside any component
+const loadTranslations = createExpoAITranslationLoader(aiOptions);
+
+export default function App() {
+  return (
+    <RTLProvider
+      defaultLocale="en"
+      fallbackLocale="en"
+      persistLocale
+      translations={{ en, ar }}
+      loadTranslations={loadTranslations}
+    >
+      <LanguagePicker />
+    </RTLProvider>
+  );
+}
+
+function LanguagePicker() {
+  const { locale, setLocale, isLoadingTranslations } = useRTL();
+  // "en" and "ar" right away, then the languages this device can translate into
+  const { locales, isChecking } = useExpoAITranslationLocales(aiOptions);
+
+  return (
+    <View>
+      {locales.map((code) => (
+        <Pressable key={code} onPress={() => setLocale(code)}>
+          <Text>{code === locale ? `• ${code}` : code}</Text>
+        </Pressable>
+      ))}
+      {isChecking && <Text>Checking this device…</Text>}
+      {isLoadingTranslations && <Text>Translating…</Text>}
+    </View>
+  );
+}
+```
+
+### What happens when a language is picked
+
+1. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`.
+2. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
+3. If this device can't translate into the language at all, the fallback language shows. If it can't translate *yet* (model downloading, rate limited, …), the load fails and is tried again the next time the language is selected.
+
+A language of 27 short strings took about 9 seconds on a Galaxy S26 Ultra. `isLoadingTranslations` is `true` meanwhile. Note that passing `loadingFallback` to `RTLProvider` replaces the whole app with it for that time.
+
+### Options
+
+Pass the same object to `createExpoAITranslationLoader` and `useExpoAITranslationLocales`.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `baseLocale` | `string` | required | Locale of `baseTranslations` |
+| `baseTranslations` | `TranslationMap` | required | The translations every other language is generated from |
+| `locales` | `readonly string[]` | required | Locales the model may translate into. Exact tags: `"fr"` does not include `"fr-CA"` |
+| `bundledLocales` | `readonly string[]` | none | Locales you ship translations for. Always offered, never sent to the model |
+| `androidLocales` | `readonly string[]` | none | The subset of `locales` that may be translated on Android |
+| `context` | `string` | none | Short description of the app, given to the model |
+| `chunkSize` | `number` | `30` | Maximum number of strings per model request |
+| `cache` | `boolean` | `true` | Keep translations in AsyncStorage, when it is installed |
+| `timeoutMs` | `number` | `120000` | Deadline for one model request, in milliseconds |
+| `onProgress` | `(locale: string, done: number, total: number) => void` | none | Called after each model request with the number of strings handled so far |
+
+### Known limits
+
+- **Bundle Arabic and Hebrew yourself.** Apple's on-device model does not support Arabic, Hebrew, Persian, Urdu, Russian or Hindi (checked on macOS 27). Ship reviewed files for those and list them in `bundledLocales`. Nobody reviews what the model writes, so do the same for any language where the wording matters.
+- **Android can't say which languages its model knows.** You choose them in `androidLocales`. Try each one on a device before you list it.
+- **The model is never downloaded for you.** On a new Android phone Gemini Nano may still be `downloadable`, and no AI languages are offered. Your app starts the download with `prepareAsync({ allowDownload: true })` from `expo-ai`, and should handle a download that fails or stalls.
+- **Availability is checked once, when `useExpoAITranslationLocales` mounts.** After a model download finishes, or the user turns on Apple Intelligence, the list updates the next time the component mounts.
+- **"Can't translate" sticks until the app restarts.** A language that resolved to nothing because the device couldn't translate into it is cached by `RTLProvider` like any other.
+- **A partly translated language counts as finished.** Strings the model couldn't translate show in `fallbackLocale` and are not asked for again until `baseTranslations` changes. Only a language with no usable strings at all is retried.
+- **Extra plural forms need `Intl.PluralRules`.** With it, a language that has more plural categories than your base file (`_few`, `_many`, …) gets those forms generated. Hermes on Android doesn't have it, so there only the forms in your base file are translated and `t()` picks between `_one` and `_other`.
+
 ## Mixing LTR and RTL in the Same Screen
 
 Override direction for a subtree — all children inherit it:
@@ -591,6 +695,15 @@ Side-effect import — registers `cssInterop` for all 22 components.
 ### Exports from `"expo-rtl/uniwind"`
 
 Not a side-effect import — exports pre-wrapped, Uniwind-enabled versions of all 22 components (`View`, `Text`, `ScrollView`, etc.), each accepting `className` and the relevant `*ClassName` props. `Button` is re-exported unwrapped.
+
+### Exports from `"expo-rtl/expo-ai"`
+
+| Export | Type | Description |
+|--------|------|-------------|
+| `createExpoAITranslationLoader(options)` | Factory | Returns a `loadTranslations` function for `RTLProvider` |
+| `useExpoAITranslationLocales(options)` | Hook | `{ locales, isChecking }`: the locales to show in a language picker |
+| `getExpoAITranslationAvailability(locale)` | Utility | `Promise` of expo-ai's `ModelAvailability` for that locale. Never starts a download. On Android it only says whether the model is ready |
+| `ExpoAITranslationOptions` | Type | [Options](#options) of the loader and the hook |
 
 ## License
 

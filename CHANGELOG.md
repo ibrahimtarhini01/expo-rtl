@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **On-device translation (experimental)** via a new `expo-rtl/expo-ai` entry
+  point. `createExpoAITranslationLoader()` returns a `loadTranslations` function
+  that translates the app's base translations with the system language model and
+  caches the result, and `useExpoAITranslationLocales()` returns the languages to
+  offer on this device. `expo-ai` (`>=0.3`) is an optional peer dependency.
+  Checked by hand with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra
+  (Gemini Nano). Not run on iOS yet.
 - Jest test suite covering style flipping, i18n helpers and component
   behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.
@@ -20,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `isLoadingTranslations` could stay `true` forever (and `loadingFallback` stay
+  on screen) when the locale was switched to an already loaded one while
+  another locale's translations were still loading.
 - A horizontal `ScrollView` in RTL opened at the left-hand end, so its first
   items were offscreen to the right. It now opens scrolled to the right-hand
   end, on mount and when the direction changes at runtime, and stops adjusting
