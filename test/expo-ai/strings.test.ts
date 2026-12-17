@@ -1,0 +1,141 @@
+import {
+  buildEntries,
+  buildMap,
+  chunkEntries,
+  hashTranslations,
+  isValidTranslation,
+  type Entry,
+} from "../../src/expo-ai/strings";
+
+const keysOf = (entries: Entry[]) => entries.map((e) => e.path.join("."));
+const entryAt = (entries: Entry[], key: string) => {
+  const entry = entries.find((e) => e.path.join(".") === key);
+  if (!entry) throw new Error(`no entry for ${key}`);
+  return entry;
+};
+
+const plurals = {
+  cart: {
+    items_one: "1 item",
+    items_other: "{{count}} items in {{shop}}",
+  },
+};
+
+describe("buildEntries", () => {
+  it("flattens nested maps and keeps dotted keys whole", () => {
+    const entries = buildEntries({ home: { title: "Home" }, "home.cta": "Start" }, "fr");
+    expect(entries.map((e) => e.path)).toEqual([["home", "title"], ["home.cta"]]);
+  });
+
+  it.each([
+    ["ar", ["zero", "two", "few", "many"]],
+    ["ru", ["few", "many"]],
+    ["fr", ["many"]],
+    ["de", []],
+    ["ja", []],
+  ])("%s gains the plural categories %p", (locale, added) => {
+    expect(keysOf(buildEntries(plurals, locale))).toEqual([
+      "cart.items_one",
+      "cart.items_other",
+      ...added.map((category) => `cart.items_${category}`),
+    ]);
+  });
+
+  it("uses the _other text as the source of an added category", () => {
+    const few = entryAt(buildEntries(plurals, "ru"), "cart.items_few");
+    expect(few.text).toBe("{{count}} items in {{shop}}");
+    expect(few.description).toBe(
+      'Plural form "few": the wording used when the number is 2, 3, 4, 22.'
+    );
+  });
+
+  it("is not a plural family without both _one and _other", () => {
+    const entries = buildEntries({ size_other: "Other size" }, "ar");
+    expect(keysOf(entries)).toEqual(["size_other"]);
+    expect(entries[0].description).toBeUndefined();
+  });
+
+  it("adds nothing when the runtime has no plural categories", () => {
+    jest
+      .spyOn(Intl.PluralRules.prototype, "resolvedOptions")
+      .mockReturnValue({} as Intl.ResolvedPluralRulesOptions);
+    expect(keysOf(buildEntries(plurals, "ar"))).toEqual(["cart.items_one", "cart.items_other"]);
+  });
+});
+
+describe("isValidTranslation", () => {
+  const [plain] = buildEntries({ hi: "Hi {{name}}" }, "fr");
+
+  it.each([
+    ["Salut {{name}}", true],
+    ["{{name}}, salut {{name}}", true],
+    ["Salut", false],
+    ["Salut {{nom}}", false],
+    ["Salut {{ name }}", false],
+    ["Salut {{name}} {{extra}}", false],
+    ["   ", false],
+    [undefined, false],
+    [42, false],
+  ])("%p → %p", (value, valid) => {
+    expect(isValidTranslation(value, plain)).toBe(valid);
+  });
+
+  const arabic = buildEntries(plurals, "ar");
+
+  it.each(["zero", "one", "two"])("%s may leave out {{count}}", (category) => {
+    expect(isValidTranslation("عنصران في {{shop}}", entryAt(arabic, `cart.items_${category}`))).toBe(true);
+  });
+
+  it.each(["few", "many", "other"])("%s must keep {{count}}", (category) => {
+    const entry = entryAt(arabic, `cart.items_${category}`);
+    expect(isValidTranslation("عناصر في {{shop}}", entry)).toBe(false);
+    expect(isValidTranslation("{{count}} عناصر في {{shop}}", entry)).toBe(true);
+  });
+
+  it("only {{count}} is optional", () => {
+    expect(isValidTranslation("لا عناصر", entryAt(arabic, "cart.items_zero"))).toBe(false);
+  });
+
+  it("a form may use a placeholder its _other sibling has", () => {
+    const one = entryAt(arabic, "cart.items_one");
+    expect(isValidTranslation("عنصر واحد", one)).toBe(true);
+    expect(isValidTranslation("{{count}} عنصر", one)).toBe(true);
+    expect(isValidTranslation("{{price}} عنصر", one)).toBe(false);
+  });
+});
+
+describe("buildMap", () => {
+  it("nests translated strings, leaves out missing ones and copies blank ones", () => {
+    const entries = buildEntries({ a: { b: "One", c: "Two" }, sep: " ", d: "Three" }, "fr");
+    const strings = { '["a","b"]': "Un", '["d"]': "Trois" };
+    expect(buildMap(entries, strings)).toEqual({ a: { b: "Un" }, sep: " ", d: "Trois" });
+  });
+});
+
+describe("chunkEntries", () => {
+  const entries = buildEntries({ a: "12345", b: "12345", c: "12345", d: "12345", e: "12345" }, "fr");
+
+  it("splits on the number of strings", () => {
+    expect(chunkEntries(entries, 2, 1000).map((c) => c.length)).toEqual([2, 2, 1]);
+  });
+
+  it("splits on the number of characters", () => {
+    expect(chunkEntries(entries, 30, 15).map((c) => c.length)).toEqual([3, 2]);
+  });
+
+  it("gives a string over the budget a chunk of its own", () => {
+    expect(chunkEntries(entries, 30, 3).map((c) => c.length)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("returns no chunks for no entries", () => {
+    expect(chunkEntries([], 30, 1000)).toEqual([]);
+  });
+});
+
+describe("hashTranslations", () => {
+  it("is stable for equal content and changes with it", () => {
+    expect(hashTranslations({ a: "x" })).toBe(hashTranslations({ a: "x" }));
+    expect(hashTranslations({ a: "x" })).not.toBe(hashTranslations({ a: "y" }));
+    expect(hashTranslations({ a: "x" })).not.toBe(hashTranslations({ b: "x" }));
+  });
+});
