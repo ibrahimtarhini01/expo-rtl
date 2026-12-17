@@ -57,6 +57,7 @@ expo-rtl/src/
 │   ├── index.ts                # i18n-only entry point (expo-rtl/i18n)
 │   ├── types.ts                # Translations, TranslationMap, DotPaths, TranslationKeys types
 │   ├── translate.ts            # Key resolution: fallback chain, nested dot-notation, pluralization
+│   ├── pluralRules.ts          # Plural categories: Intl.PluralRules, or built-in CLDR rules (Hermes)
 │   ├── interpolate.ts          # {{var}} replacement
 │   ├── formatting.ts           # Intl.NumberFormat / Intl.DateTimeFormat wrappers
 │   ├── localeDirection.ts      # Locale string → "ltr"/"rtl" using RTL_LANGUAGES set
@@ -179,7 +180,7 @@ When `loadTranslations` is provided:
 
 - **Nested keys**: `t("settings.profile")` traverses `{ settings: { profile: "..." } }`
 - **Interpolation**: `t("greeting", { name: "Ali" })` replaces `{{name}}`
-- **Pluralization**: `t("items", { count: 5 })` resolves `items_other` via `Intl.PluralRules`
+- **Pluralization**: `t("items", { count: 5 })` resolves `items_other` via `getPluralRules()` (`pluralRules.ts`): the engine's `Intl.PluralRules`, or a built-in CLDR table by language when it is missing, as on Hermes. `test/i18n/pluralRules.test.ts` compares the table with Node's ICU
 - **Fallback chain**: iterates `[locale, ...parents, ...fallbacks]` until a key is found
 - **`__DEV__` warnings**: logs when a key is missing
 
@@ -339,7 +340,7 @@ Logical (swapped because I18nManager is always LTR):
 `npm test` runs Jest (`@react-native/jest-preset`, React Native Testing Library) over `test/`:
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
-- `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
+- `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
 - `test/expo-ai/`: the loader (batching, retries, cache, queue), string handling (plurals, placeholder validation), `useExpoAITranslationLocales`, and the entry point without `expo-ai` installed. `expo-ai` is mocked; no test talks to a real model
 - `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 

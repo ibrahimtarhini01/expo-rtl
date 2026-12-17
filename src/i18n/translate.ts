@@ -1,4 +1,5 @@
 import { interpolate } from "./interpolate";
+import { getPluralRules } from "./pluralRules";
 import type { TranslationMap, TranslationValue, Translations } from "./types";
 
 /**
@@ -92,17 +93,6 @@ function getNestedValue(map: TranslationMap, key: string): TranslationValue | un
   return current;
 }
 
-const pluralRulesCache = new Map<string, Intl.PluralRules>();
-
 function getPluralCategory(locale: string, count: number): string {
-  try {
-    let rules = pluralRulesCache.get(locale);
-    if (!rules) {
-      rules = new Intl.PluralRules(locale);
-      pluralRulesCache.set(locale, rules);
-    }
-    return rules.select(count);
-  } catch {
-    return count === 1 ? "one" : "other";
-  }
+  return getPluralRules(locale).select(count);
 }

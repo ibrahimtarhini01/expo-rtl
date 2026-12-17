@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `t()` picked the wrong plural form on Hermes, which has no
+  `Intl.PluralRules`: every count except 1 got `_other`, so `_zero`, `_two`,
+  `_few` and `_many` were never used (Arabic 5 showed the `_other` text), and
+  languages such as French (0) or Japanese (1) got the wrong form too. Without
+  `Intl.PluralRules`, the form is now picked by built-in CLDR rules.
 - `isLoadingTranslations` could stay `true` forever (and `loadingFallback` stay
   on screen) when the locale was switched to an already loaded one while
   another locale's translations were still loading.
