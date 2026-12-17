@@ -158,12 +158,15 @@ export function RTLProvider({
 
     // Load all locales in the fallback chain that haven't been loaded yet
     const toLoad = fallbackChain.filter((loc) => !loadedRef.current.has(loc));
-    if (toLoad.length === 0) return;
+    if (toLoad.length === 0) {
+      // A load for the previous locale may have been cancelled while pending
+      setIsLoadingTranslations(false);
+      return;
+    }
 
     let cancelled = false;
     // Only show loading state for the active locale
-    const isLoadingActive = !loadedRef.current.has(activeLocale);
-    if (isLoadingActive) setIsLoadingTranslations(true);
+    setIsLoadingTranslations(!loadedRef.current.has(activeLocale));
 
     Promise.all(
       toLoad.map((loc) =>
@@ -190,7 +193,7 @@ export function RTLProvider({
         }
         return next;
       });
-      if (isLoadingActive) setIsLoadingTranslations(false);
+      setIsLoadingTranslations(false);
     });
 
     return () => { cancelled = true; };
