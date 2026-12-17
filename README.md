@@ -334,7 +334,7 @@ t("greeting", { name: "Ali" });
 
 ### Pluralization
 
-Append `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` suffixes. Uses `Intl.PluralRules` for locale-correct selection:
+Append `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` suffixes. The form is picked by the locale's plural rules: from `Intl.PluralRules` where the JS engine has it, and from built-in CLDR rules where it doesn't (Hermes), so no polyfill is needed:
 
 ```tsx
 const translations = {
