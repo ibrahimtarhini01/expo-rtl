@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { getExpoAITranslationAvailability } from "./availability";
 import { cacheKey, readCache } from "./cache";
+import { useModelRevision } from "./model";
 import { isAILocale, type ExpoAITranslationOptions } from "./options";
 import { hashTranslations } from "./strings";
 
@@ -37,6 +38,8 @@ async function findOfferedLocales(
  * translate into (or has already translated).
  *
  * While `isChecking` is true, only the base and bundled locales are listed.
+ * The list is checked again when `useExpoAITranslationModel` sees the model
+ * become available, for example after a download.
  *
  * @example
  * const { locales, isChecking } = useExpoAITranslationLocales(aiOptions);
@@ -54,6 +57,8 @@ export function useExpoAITranslationLocales(options: ExpoAITranslationOptions): 
   // Options are often written inline, so the effect keys on their content.
   const signature = JSON.stringify([candidates, baseHash, useCache]);
   const [result, setResult] = useState<{ signature: string; offered: string[] } | null>(null);
+  // Not part of the signature: the current list stays up while this re-checks.
+  const modelRevision = useModelRevision();
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +66,7 @@ export function useExpoAITranslationLocales(options: ExpoAITranslationOptions): 
       if (!cancelled) setResult({ signature, offered });
     });
     return () => { cancelled = true; };
-  }, [signature]);
+  }, [signature, modelRevision]);
 
   const offered = result?.signature === signature ? result.offered : null;
   const fixedKey = JSON.stringify([baseLocale, bundledLocales ?? []]);

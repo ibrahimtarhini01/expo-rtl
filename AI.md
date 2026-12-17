@@ -68,6 +68,7 @@ expo-rtl/src/
 │   ├── index.ts                # expo-rtl/expo-ai entry point (opt-in on-device translation)
 │   ├── loader.ts               # createExpoAITranslationLoader: a loadTranslations for RTLProvider
 │   ├── useExpoAITranslationLocales.ts # Hook: the locales to offer in a language picker
+│   ├── model.ts                # Hook: the model's status and its download (module-level store)
 │   ├── availability.ts         # Guarded require("expo-ai") + per-locale availability check
 │   ├── options.ts              # ExpoAITranslationOptions, isAILocale()
 │   ├── languageName.ts         # English language name for the prompt, with or without Intl.DisplayNames
@@ -225,7 +226,7 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 
 ### On-device translation (expo-ai)
 
-`expo-rtl/expo-ai` (`src/expo-ai/`) adds no provider of its own: it produces a `loadTranslations` function for `RTLProvider` and a hook for the language picker. Design decisions:
+`expo-rtl/expo-ai` (`src/expo-ai/`) adds no provider of its own: it produces a `loadTranslations` function for `RTLProvider`, a hook for the language picker and a hook for the model download. Design decisions:
 
 - **Guarded require, even though it is an opt-in entry point.** Unlike `nativewind/` and `uniwind/`, nothing here imports `expo-ai` at runtime at module level. `getExpoAI()` does the `require()`, so an app without the package offers no AI languages instead of failing. Only type imports are top-level.
 - **Resolve `{}` vs reject.** `RTLProvider` marks a locale loaded when its loader resolves and retries it when the loader rejects. So the loader resolves `{}` for "never on this device" (not an AI locale, or availability `unavailable`) and rejects for "not yet" (model downloading, errors that aren't about the strings, no usable string at all).
@@ -236,7 +237,9 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 - **Plural families** (`key_one` + `key_other`) gain the categories the target language has. They come from `getPluralRules()`, the same rules `t()` selects with, so an added form is one `t()` can pick. A form used for several numbers is translated from `_other` when its own text has no `{{count}}` ("1 item" would otherwise show for 21 in Russian).
 - **The prompt names languages in words.** `languageName()` uses `Intl.DisplayNames`, or a built-in table of English names when the engine has none (Hermes), since a small model does better with "French" than with "fr".
 - **Cache.** One AsyncStorage record per `locale` + hash of `baseTranslations`, written after every request so a job resumes. `done: true` means every string was translated or dropped. Bump `VERSION` in `cache.ts` when the prompt or the record shape changes. The hook offers a locale with a `done` record without asking the model.
-- **`generateAsync` is called through a local `Generate` type** (cast via `unknown`), and the peer range is `>=0.3`. A breaking change in expo-ai 0.x won't fail typecheck, so re-test on a device when bumping it.
+- **The download state is one module-level store** (`model.ts`), read with `useSyncExternalStore`, because there is one system model and a download outlives the screen that started it. Only `download()` calls `prepareAsync`; mounting and returning to the foreground only read availability, so nothing is ever downloaded without an explicit call. A stall (no progress event for `stallTimeoutMs`) shows as an error but doesn't abort, since ML Kit may only have stopped reporting; a retry aborts it, and callbacks of a superseded attempt are ignored. A re-check never replaces a running download, and replaces a download's error only with `available` or `unavailable`.
+- **The picker re-checks on a revision number** that the store raises each time the model becomes available. It is an effect dependency but not part of the hook's `signature`, so the current list stays on screen during the re-check.
+- **`generateAsync` and `prepareAsync` are called through local types** (`Generate`, `Prepare`), and the peer range is `>=0.3`. A breaking change in expo-ai 0.x won't fail typecheck, so re-test on a device when bumping it.
 
 ## Entry points
 
@@ -246,7 +249,7 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | `expo-rtl/i18n` | i18n only — RTLProvider, useRTL, formatting, detection, no components |
 | `expo-rtl/nativewind` | Side-effect import — registers cssInterop for all 22 components |
 | `expo-rtl/uniwind` | Exports pre-wrapped, Uniwind-enabled versions of all 22 components (not a side-effect import) |
-| `expo-rtl/expo-ai` | On-device translation — loader for `RTLProvider`, language-picker hook, availability check |
+| `expo-rtl/expo-ai` | On-device translation — loader for `RTLProvider`, language-picker hook, model download hook, availability check |
 
 ## Component inventory (22 components)
 
@@ -343,7 +346,7 @@ Logical (swapped because I18nManager is always LTR):
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
 - `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
-- `test/expo-ai/`: the loader (batching, retries, cache, queue), string handling (plurals, placeholder validation), `useExpoAITranslationLocales`, and the entry point without `expo-ai` installed. `expo-ai` is mocked; no test talks to a real model
+- `test/expo-ai/`: the loader (batching, retries, cache, queue), string handling (plurals, placeholder validation), language names, `useExpoAITranslationLocales`, `useExpoAITranslationModel` (stall, retry, picker refresh), and the entry point without `expo-ai` installed. `expo-ai` is mocked; no test talks to a real model
 - `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
