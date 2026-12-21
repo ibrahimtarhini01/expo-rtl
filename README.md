@@ -62,6 +62,34 @@ npm install nativewind                     # for NativeWind v4
 npm install uniwind tailwindcss                  # for Uniwind
 ```
 
+### Supported versions
+
+| | Supported |
+|---|---|
+| React Native | 0.72 or later |
+| Expo SDK | 49 or later (tested on 58 and 59) |
+| React | 18 or later |
+| NativeWind | v4 (v5 is not supported yet) |
+| Uniwind | 1.0 or later |
+
+### Turn off React Native's own RTL
+
+On a phone set to Arabic, Hebrew or another RTL language, React Native mirrors the whole app by itself. expo-rtl then flips a layout that is already flipped, so Arabic shows left-to-right and English right-to-left. Turn React Native's own RTL off, once, and rebuild the app.
+
+With Expo, in `app.json` (needs `expo-localization`):
+
+```json
+{
+  "expo": {
+    "plugins": [["expo-localization", { "supportsRTL": false }]]
+  }
+}
+```
+
+Without Expo, set `android:supportsRtl="false"` on `<application>` in `AndroidManifest.xml`, and call `[[RCTI18nUtil sharedInstance] allowRTL:NO]` in your iOS app delegate before React Native starts.
+
+In development, expo-rtl warns when React Native's own RTL is on. You only see the warning on a phone set to an RTL language.
+
 ## Quick Start
 
 ### 1. Wrap your app
@@ -141,6 +169,8 @@ All components are drop-in replacements for their React Native equivalents. They
 <Image flip source={require("./chevron-right.png")} />
 ```
 
+A `transform` in the image's `style` is kept and mirrored with it.
+
 **DrawerLayoutAndroid** — automatically flips `drawerPosition` (`left` ↔ `right`) in RTL.
 
 **Button** — wrapped for direction context participation (no style prop on RN Button).
@@ -173,7 +203,7 @@ function SlideIn() {
 
 ### ScrollView / FlatList
 
-Horizontal scroll components automatically start from the correct side in RTL. `contentContainerStyle` is also flipped.
+Horizontal scroll components automatically start from the correct side in RTL. `contentContainerStyle` is also flipped. A `FlatList` grid (`numColumns`) fills each row from the right.
 
 In RTL, a horizontal `ScrollView` lays its content out right to left and opens scrolled to the right-hand end, so the first item is visible. It stays there while the content loads or grows, until the user scrolls, and moves to the new start when the direction changes at runtime. Pass `contentOffset` to choose the starting position yourself. Scroll offsets (`scrollTo`, `onScroll`) are still measured from the left.
 
@@ -184,15 +214,15 @@ When direction is RTL, these style properties are automatically transformed:
 | Category | What flips |
 |----------|-----------|
 | **Physical properties** | `marginLeft` ↔ `marginRight`, `paddingLeft` ↔ `paddingRight`, `borderLeftWidth` ↔ `borderRightWidth`, `borderLeftColor` ↔ `borderRightColor`, `left` ↔ `right` |
-| **Logical properties** | `marginStart` ↔ `marginEnd`, `paddingStart` ↔ `paddingEnd`, `borderStartWidth` ↔ `borderEndWidth`, `borderStartColor` ↔ `borderEndColor`, `start` ↔ `end` |
+| **Logical properties** | `marginStart` ↔ `marginEnd`, `paddingStart` ↔ `paddingEnd`, `borderStartWidth` ↔ `borderEndWidth`, `borderStartColor` ↔ `borderEndColor`, `start` ↔ `end`, `marginInlineStart` ↔ `marginInlineEnd`, `paddingInlineStart` ↔ `paddingInlineEnd`, `insetInlineStart` ↔ `insetInlineEnd` |
 | **Border radius (physical)** | `borderTopLeftRadius` ↔ `borderTopRightRadius`, `borderBottomLeftRadius` ↔ `borderBottomRightRadius` |
-| **Border radius (logical)** | `borderTopStartRadius` ↔ `borderTopEndRadius`, `borderBottomStartRadius` ↔ `borderBottomEndRadius` |
+| **Border radius (logical)** | `borderTopStartRadius` ↔ `borderTopEndRadius`, `borderBottomStartRadius` ↔ `borderBottomEndRadius`, `borderStartStartRadius` ↔ `borderStartEndRadius`, `borderEndStartRadius` ↔ `borderEndEndRadius` |
 | **Values** | `flexDirection: "row"` ↔ `"row-reverse"`, `textAlign: "left"` ↔ `"right"` / `"start"` ↔ `"end"` |
 | **Alignment** | `alignItems`/`alignSelf`: `"flex-start"` ↔ `"flex-end"` (only in vertical layouts) |
 | **Transforms** | `translateX` and `scaleX` are negated (supports `Animated.Value`) |
 | **Text defaults** | Text and TextInput get direction-aware `textAlign` and `writingDirection` automatically |
 
-> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, which expo-rtl does not use. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
+> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, which expo-rtl does not use (and which should be [turned off](#turn-off-react-natives-own-rtl)). So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
 
 ## RTLProvider
 
@@ -280,6 +310,7 @@ The main hook. Returns everything you need:
 ```tsx
 const {
   direction,              // "ltr" | "rtl"
+  isRTL,                  // true when direction is "rtl"
   locale,                 // current locale string
   setLocale,              // change locale (uncontrolled mode)
   t,                      // translation function

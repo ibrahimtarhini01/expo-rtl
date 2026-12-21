@@ -44,13 +44,15 @@ expo-rtl/src/
 │   └── RefreshControl.tsx      # createRTLComponent(RNRefreshControl)
 ├── transform/
 │   ├── propertyMap.ts          # Static tables: PROPERTY_SWAP, VALUE_FLIP, CROSS_AXIS_FLIP, NEGATE_TRANSFORMS
+│   ├── mirrorImageStyle.ts     # Internal: `flip` prop of Image/ImageBackground, keeps the app's own transform
 │   ├── flipStyle.ts            # Transforms a style object for RTL using the maps
-│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR)
+│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR); wraps function styles, tolerates falsy ones
 ├── hooks/
 │   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
 │   ├── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
 │   └── useRTLDirection.ts      # Internal: resolves dir prop + noFlip + inherited direction (shared by all components)
 ├── utils/
+│   ├── toBcp47.ts              # Internal: ar_EG → ar-EG, for Intl
 │   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal FlatList/SectionList in RTL
 ├── i18n/
 │   ├── I18nProvider.tsx        # RTLProvider — controlled/uncontrolled locale, persistence, async loading
@@ -60,7 +62,7 @@ expo-rtl/src/
 │   ├── pluralRules.ts          # Plural categories: Intl.PluralRules, or built-in CLDR rules (Hermes)
 │   ├── interpolate.ts          # {{var}} replacement
 │   ├── formatting.ts           # Intl.NumberFormat / Intl.DateTimeFormat wrappers
-│   ├── localeDirection.ts      # Locale string → "ltr"/"rtl" using RTL_LANGUAGES set
+│   ├── localeDirection.ts      # Locale string → "ltr"/"rtl": script subtag if any, else RTL_LANGUAGES
 │   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
 │   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
 │   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
@@ -79,6 +81,8 @@ expo-rtl/src/
 - Different subtrees can have different directions simultaneously
 - Direction changes are instant (React re-render, no app restart)
 - The `dir` prop on any component creates a nested `DirectionProvider`
+
+This only works while React Native's own RTL is off. By default React Native mirrors the whole app on a phone set to an RTL language, and expo-rtl's flips then cancel that out. Apps turn it off with `supportsRTL: false` on the expo-localization config plugin (README, "Turn off React Native's own RTL"). `DirectionProvider` warns once in `__DEV__` when `I18nManager.isRTL` is true. Because `isRTL` is false in a correctly set up app, `<DirectionProvider dir="auto">` reads the device language through expo-localization instead.
 
 ### createRTLComponent is the central factory
 
@@ -119,7 +123,7 @@ Every component file annotates its export with an explicit type: `RTLComponent<X
 
 Results are cached in a `WeakMap` keyed by the input style object.
 
-**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which is always LTR in expo-rtl (since we don't use I18nManager). So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
+**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which must stay LTR in expo-rtl apps. So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
 
 ### Text and TextInput get default textAlign
 
@@ -164,7 +168,7 @@ When `loadTranslations` is provided:
 2. Loads all missing locales in parallel via `Promise.all`
 3. Caches results in state (never re-fetches a locale)
 4. Tracks loading state via `isLoadingTranslations`
-5. Shows `loadingFallback` while active locale is loading (optional)
+5. Shows `loadingFallback` while active locale is loading (optional). The load starts in an effect, so `startedLocale` makes the render before it (first render, locale change) report loading too; otherwise raw keys show for a frame
 6. Static `translations` prop takes precedence over async-loaded ones (merged per locale)
 7. `loadedRef` (useRef) tracks loaded locales to avoid re-fetches across re-renders
 
@@ -243,9 +247,9 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | RefreshControl | `createRTLComponent` | Default |
 | SafeAreaView | `createRTLComponent` | Wraps `react-native-safe-area-context`'s SafeAreaView (optional peer dep, guarded `require()`); without it, a fallback that renders RN's deprecated core SafeAreaView (or `View` once RN removes it), looked up on first render so the import never triggers RN's deprecation warning. The fallback drops `edges`/`mode` |
 | ScrollView | Custom forwardRef | Horizontal RTL: `row-reverse` content, opens scrolled to the right-hand end (edge case 4); contentContainerStyle flipping |
-| FlatList | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle + columnWrapperStyle flipping |
-| SectionList | Custom forwardRef | contentContainerStyle flipping |
-| Image | Custom forwardRef | `flip` prop for mirroring, no createRTLComponent |
+| FlatList | Custom forwardRef | Horizontal RTL scroll positioning; contentContainerStyle flipping (vertical only, edge case 13); grid rows (`numColumns`) become `row-reverse`, with or without a columnWrapperStyle |
+| SectionList | Custom forwardRef | contentContainerStyle flipping (vertical only, edge case 13) |
+| Image | Custom forwardRef | `flip` prop for mirroring (`mirrorImageStyle`), no createRTLComponent |
 | ImageBackground | Custom forwardRef | `flip` prop, imageStyle flipping |
 | DrawerLayoutAndroid | Custom forwardRef | Flips `drawerPosition` (left ↔ right) in RTL |
 | Button | Custom forwardRef | No style prop, direction context participation only |
@@ -271,6 +275,8 @@ Logical (swapped because I18nManager is always LTR):
 - `borderTopStartRadius` ↔ `borderTopEndRadius`
 - `borderBottomStartRadius` ↔ `borderBottomEndRadius`
 - `start` ↔ `end`
+- `marginInlineStart` ↔ `marginInlineEnd`, `paddingInlineStart` ↔ `paddingInlineEnd`, `insetInlineStart` ↔ `insetInlineEnd` (NativeWind's `start-*`/`end-*` compile to the last pair)
+- `borderStartStartRadius` ↔ `borderStartEndRadius`, `borderEndStartRadius` ↔ `borderEndEndRadius` (NativeWind's `rounded-s-*`/`rounded-e-*`)
 
 ### VALUE_FLIP (value swaps in RTL)
 
@@ -312,13 +318,17 @@ Logical (swapped because I18nManager is always LTR):
 
 12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
 
+13. **Horizontal lists do not flip contentContainerStyle**: In RTL a horizontal FlatList/SectionList toggles `inverted`, and the `scaleX: -1` on the scroll view mirrors everything inside it, content padding included. Flipping `paddingLeft` as well would put it back on the left.
+
+14. **`sideEffects` in package.json lists the NativeWind entry**: `import "expo-rtl/nativewind"` is used only for its effect. With `sideEffects: false`, a tree-shaking bundler drops it. Any new side-effect entry point has to be added there.
+
 ## Automated tests
 
 `npm test` runs Jest (`@react-native/jest-preset`, React Native Testing Library) over `test/`:
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
-- `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
-- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
+- `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state and `loadingFallback` (`loadingState.test.tsx`)
+- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), function styles on Pressable, FlatList grids and horizontal lists, `flip` on images, phones with React Native's own RTL on (`nativeRTL.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
 
@@ -356,7 +366,7 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 
 ## How to add a new RTL language
 
-Add the BCP 47 language subtag to the `RTL_LANGUAGES` set in `src/i18n/localeDirection.ts`.
+Add the BCP 47 language subtag to the `RTL_LANGUAGES` set in `src/i18n/localeDirection.ts`. Only add languages that are RTL without a script subtag: `pa-Arab` or `ur-Latn` are decided by `RTL_SCRIPTS`.
 
 ## How style flipping works (for adding new properties)
 
