@@ -334,6 +334,14 @@ Logical (swapped because I18nManager is always LTR):
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
 
+## Releasing
+
+1. Set the version in `package.json` and `package-lock.json`, date its `CHANGELOG.md` entry, and merge to `main`.
+2. Publish a GitHub Release from `main` with the tag `v<version>`. `.github/workflows/publish.yml` checks the tag, builds, typechecks, tests and runs `npm stage publish`.
+3. Approve the version with 2FA under "Staged Packages" on npmjs.com. It is not public before that.
+
+There is no npm token. npm accepts the workflow through a trusted publisher in the package's settings on npmjs.com (GitHub Actions, `ibrahimtarhini01/expo-rtl`, `publish.yml`, no environment, direct `npm publish` not allowed). A new trusted publisher expires if nothing is published through it within 2 days, so create it right before a release.
+
 ## Test app
 
 Located at `../test-app/`. Contains 5 tabs with 68 test scenarios covering:

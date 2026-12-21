@@ -1,0 +1,56 @@
+name: Publish
+
+# Publishing a GitHub Release sends its version to npm's staging area. It goes
+# live only after a maintainer approves it with 2FA on npmjs.com ("Staged
+# Packages"). There is no npm token: npm trusts this file by name, so renaming
+# it breaks publishing until the trusted publisher on npmjs.com is recreated.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing (OIDC)
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned to commits: this job can stage a release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Staged publishing needs npm 11.15 or later, which Node 24 ships with.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Check that the tag matches package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="v$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::The release tag is $TAG but package.json says $VERSION"
+            exit 1
+          fi
+
+      # `npm ci` also runs `prepare` (bob build), which writes dist/.
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test -- --ci
+
+      # --ignore-scripts: stage the dist/ that was just tested, without a rebuild.
+      - name: Send to npm staging
+        run: npm stage publish --ignore-scripts

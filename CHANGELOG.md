@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `className`-stripping rules.
 - GitHub Actions CI: build, typecheck, tests and package check on pushes to
   `main` and on pull requests.
+- Releases are published from GitHub Actions through npm trusted publishing, so
+  they carry a provenance attestation that links the package to its source.
 - `RTLComponent<Props>` type export: the return type of `createRTLComponent`.
   Exporting it also lets apps that emit declaration files use
   `createRTLComponent` on React Native 0.87+ without error TS2742.
