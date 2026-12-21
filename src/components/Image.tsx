@@ -1,6 +1,7 @@
 import React from "react";
-import { Image as RNImage, StyleSheet, type ImageProps } from "react-native";
+import { Image as RNImage, type ImageProps } from "react-native";
 import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { mirrorImageStyle } from "../transform/mirrorImageStyle";
 import { resolveStyle } from "../transform/resolveStyle";
 import type { Direction, DirectionProp } from "../types";
 
@@ -35,9 +36,7 @@ export const Image: React.ForwardRefExoticComponent<
   const resolvedStyle = resolveStyle(style, effectiveDirection);
 
   const shouldFlip = flip && direction === "rtl";
-  const finalStyle = shouldFlip
-    ? StyleSheet.flatten([resolvedStyle, { transform: [{ scaleX: -1 }] }])
-    : resolvedStyle;
+  const finalStyle = shouldFlip ? mirrorImageStyle(style, resolvedStyle) : resolvedStyle;
 
   const element = React.createElement(RNImage, {
     ...rest,

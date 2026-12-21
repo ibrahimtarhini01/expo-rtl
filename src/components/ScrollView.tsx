@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef } from "react";
 import {
   ScrollView as RNScrollView,
+  StyleSheet,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -17,6 +18,20 @@ type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; classNam
 
 // See Image.tsx for why the ref type is spelled this way.
 type ScrollViewRef = React.ComponentRef<typeof RNScrollView>;
+
+/**
+ * Content narrower than a horizontal scroll view sits at its left-hand end. An
+ * auto margin (flipped to the left in RTL) moves it to the right-hand end, and
+ * is 0 when the content is wider. Unlike `flexGrow`, it leaves the content's
+ * size alone. Content with a horizontal margin of its own keeps that instead.
+ */
+function alignToStart(contentContainerStyle: StyleProp<ViewStyle>): ViewStyle | null {
+  const style = StyleSheet.flatten(contentContainerStyle) ?? {};
+  const hasMargin = Object.keys(style).some((key) =>
+    /^margin($|Horizontal|Inline|Left|Right|Start|End)/.test(key)
+  );
+  return hasMargin ? null : { marginRight: "auto" };
+}
 
 export const ScrollView: React.ForwardRefExoticComponent<
   React.PropsWithoutRef<Props> & React.RefAttributes<ScrollViewRef>
@@ -93,19 +108,22 @@ export const ScrollView: React.ForwardRefExoticComponent<
       : { onLayout, onContentSizeChange, onScrollBeginDrag };
 
     const resolvedStyle = resolveStyle(style, effectiveDirection);
-    const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
-
-    // For RTL horizontal, reverse content direction so items render right-to-left
-    const finalContentStyle: StyleProp<ViewStyle> = isRTLHorizontal
-      ? [resolvedContentStyle, { flexDirection: "row-reverse" }]
-      : resolvedContentStyle;
+    // Horizontal content is a row, which flips to row-reverse so items render
+    // right-to-left. Saying so before the flip also keeps `alignItems`, which is
+    // vertical here, from being flipped.
+    const resolvedContentStyle = resolveStyle(
+      isRTLHorizontal
+        ? [alignToStart(contentContainerStyle), contentContainerStyle, { flexDirection: "row" }]
+        : contentContainerStyle,
+      effectiveDirection
+    );
 
     const element = React.createElement(RNScrollView, {
       ...rest,
       ...positionHandlers,
       horizontal,
       style: resolvedStyle,
-      contentContainerStyle: finalContentStyle,
+      contentContainerStyle: resolvedContentStyle,
       ref: scrollRef,
     });
 

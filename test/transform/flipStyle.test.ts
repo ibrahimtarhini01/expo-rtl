@@ -42,6 +42,11 @@ describe("flipStyle", () => {
       ["borderStartColor", "borderEndColor"],
       ["borderTopStartRadius", "borderTopEndRadius"],
       ["borderBottomStartRadius", "borderBottomEndRadius"],
+      ["marginInlineStart", "marginInlineEnd"],
+      ["paddingInlineStart", "paddingInlineEnd"],
+      ["insetInlineStart", "insetInlineEnd"],
+      ["borderStartStartRadius", "borderStartEndRadius"],
+      ["borderEndStartRadius", "borderEndEndRadius"],
       ["start", "end"],
     ])("%s <-> %s", (a, b) => {
       expect(flipStyle({ [a]: 1 } as any)).toEqual({ [b]: 1 });

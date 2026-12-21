@@ -1,3 +1,5 @@
+import { toBcp47 } from "../utils/toBcp47";
+
 /**
  * Formats a number according to the given locale.
  * Wraps Intl.NumberFormat (supported in Hermes).
@@ -12,7 +14,7 @@ export function formatNumber(
   options?: Intl.NumberFormatOptions,
 ): string {
   try {
-    return new Intl.NumberFormat(locale, options).format(value);
+    return new Intl.NumberFormat(toBcp47(locale), options).format(value);
   } catch {
     return String(value);
   }
@@ -32,7 +34,7 @@ export function formatDate(
   options?: Intl.DateTimeFormatOptions,
 ): string {
   try {
-    return new Intl.DateTimeFormat(locale, options).format(value);
+    return new Intl.DateTimeFormat(toBcp47(locale), options).format(value);
   } catch {
     return value.toLocaleDateString();
   }

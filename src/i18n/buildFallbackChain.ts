@@ -5,6 +5,7 @@
  * @example
  * buildFallbackChain("ar-EG", "en")           → ["ar-EG", "ar", "en"]
  * buildFallbackChain("zh-Hant-TW", ["en"])    → ["zh-Hant-TW", "zh-Hant", "zh", "en"]
+ * buildFallbackChain("ar_EG", "en")           → ["ar_EG", "ar", "en"]
  * buildFallbackChain("en", undefined)          → ["en"]
  * buildFallbackChain("en", ["fr", "de"])       → ["en", "fr", "de"]
  */
@@ -16,13 +17,9 @@ export function buildFallbackChain(
   const seen = new Set<string>();
 
   // Add progressive parents: ar-EG → ar
-  const parts = locale.split("-");
-  for (let i = parts.length; i >= 1; i--) {
-    const tag = parts.slice(0, i).join("-");
-    if (!seen.has(tag)) {
-      chain.push(tag);
-      seen.add(tag);
-    }
+  for (let tag = locale; tag; tag = tag.replace(/(^|[-_])[^-_]*$/, "")) {
+    chain.push(tag);
+    seen.add(tag);
   }
 
   // Append explicit fallbacks

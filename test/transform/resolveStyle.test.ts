@@ -7,6 +7,22 @@ describe("resolveStyle", () => {
     expect(resolveStyle(null as any, "ltr")).toBeUndefined();
   });
 
+  // `style={condition && styles.x}`
+  it.each([false, null, ""])("returns undefined for %j in both directions", (style) => {
+    expect(resolveStyle(style as any, "ltr")).toBeUndefined();
+    expect(resolveStyle(style as any, "rtl")).toBeUndefined();
+  });
+
+  it("keeps a function style a function and flips what it returns", () => {
+    const style = ({ pressed }: { pressed: boolean }) => [
+      { paddingLeft: 10 },
+      pressed && { marginStart: 1 },
+    ];
+    const resolved = resolveStyle(style as any, "rtl") as unknown as typeof style;
+    expect(resolved({ pressed: true })).toEqual({ paddingRight: 10, marginEnd: 1 });
+    expect(resolved({ pressed: false })).toEqual({ paddingRight: 10 });
+  });
+
   it("flattens but does not flip in LTR", () => {
     expect(resolveStyle([{ marginLeft: 1 }, { paddingStart: 2 }], "ltr")).toEqual({
       marginLeft: 1,

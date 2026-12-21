@@ -24,7 +24,7 @@ expo-rtl/src/
 │   ├── ImageBackground.tsx     # Custom wrapper (has flip prop + imageStyle flipping)
 │   ├── ScrollView.tsx          # Custom wrapper (horizontal RTL scroll positioning)
 │   ├── FlatList.tsx            # Custom wrapper (horizontal RTL scroll positioning)
-│   ├── SectionList.tsx         # Custom wrapper (contentContainerStyle)
+│   ├── SectionList.tsx         # Custom wrapper (useRTLListProps)
 │   ├── DrawerLayoutAndroid.tsx # Custom wrapper (flips drawerPosition left ↔ right)
 │   ├── Button.tsx              # Minimal wrapper (no style prop, direction context only)
 │   ├── View.tsx                # createRTLComponent(RNView)
@@ -40,26 +40,31 @@ expo-rtl/src/
 │   ├── Modal.tsx               # createRTLComponent(RNModal)
 │   ├── Switch.tsx              # createRTLComponent(RNSwitch)
 │   ├── ActivityIndicator.tsx   # createRTLComponent(RNActivityIndicator)
-│   ├── VirtualizedList.tsx     # createRTLComponent with contentContainerStyle
+│   ├── VirtualizedList.tsx     # Custom wrapper (useRTLListProps)
 │   └── RefreshControl.tsx      # createRTLComponent(RNRefreshControl)
 ├── transform/
 │   ├── propertyMap.ts          # Static tables: PROPERTY_SWAP, VALUE_FLIP, CROSS_AXIS_FLIP, NEGATE_TRANSFORMS
+│   ├── resolveMirroredStyle.ts # Internal: flips half of a style, for horizontal lists (edge case 13)
+│   ├── mirrorImageStyle.ts     # Internal: `flip` prop of Image/ImageBackground, keeps the app's own transform
 │   ├── flipStyle.ts            # Transforms a style object for RTL using the maps
-│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR)
+│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR); wraps function styles, tolerates falsy ones
 ├── hooks/
 │   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
 │   ├── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
+│   ├── useRTLListProps.ts      # Internal: RTL props shared by FlatList, SectionList and VirtualizedList
 │   └── useRTLDirection.ts      # Internal: resolves dir prop + noFlip + inherited direction (shared by all components)
 ├── utils/
-│   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal FlatList/SectionList in RTL
+│   ├── toBcp47.ts              # Internal: ar_EG → ar-EG, for Intl
+│   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal lists in RTL
 ├── i18n/
 │   ├── I18nProvider.tsx        # RTLProvider — controlled/uncontrolled locale, persistence, async loading
 │   ├── index.ts                # i18n-only entry point (expo-rtl/i18n)
 │   ├── types.ts                # Translations, TranslationMap, DotPaths, TranslationKeys types
 │   ├── translate.ts            # Key resolution: fallback chain, nested dot-notation, pluralization
+│   ├── pluralRules.ts          # Plural categories: Intl.PluralRules, or built-in CLDR rules (Hermes)
 │   ├── interpolate.ts          # {{var}} replacement
 │   ├── formatting.ts           # Intl.NumberFormat / Intl.DateTimeFormat wrappers
-│   ├── localeDirection.ts      # Locale string → "ltr"/"rtl" using RTL_LANGUAGES set
+│   ├── localeDirection.ts      # Locale string → "ltr"/"rtl": script subtag if any, else RTL_LANGUAGES
 │   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
 │   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
 │   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
@@ -78,6 +83,8 @@ expo-rtl/src/
 - Different subtrees can have different directions simultaneously
 - Direction changes are instant (React re-render, no app restart)
 - The `dir` prop on any component creates a nested `DirectionProvider`
+
+This only works while React Native's own RTL is off. By default React Native mirrors the whole app on a phone set to an RTL language, and expo-rtl's flips then cancel that out. Apps turn it off with `supportsRTL: false` on the expo-localization config plugin (README, "Turn off React Native's own RTL"). `DirectionProvider` warns once in `__DEV__` when `I18nManager.isRTL` is true. Because `isRTL` is false in a correctly set up app, `<DirectionProvider dir="auto">` reads the device language through expo-localization instead.
 
 ### createRTLComponent is the central factory
 
@@ -118,7 +125,7 @@ Every component file annotates its export with an explicit type: `RTLComponent<X
 
 Results are cached in a `WeakMap` keyed by the input style object.
 
-**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which is always LTR in expo-rtl (since we don't use I18nManager). So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
+**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which must stay LTR in expo-rtl apps. So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
 
 ### Text and TextInput get default textAlign
 
@@ -163,7 +170,7 @@ When `loadTranslations` is provided:
 2. Loads all missing locales in parallel via `Promise.all`
 3. Caches results in state (never re-fetches a locale)
 4. Tracks loading state via `isLoadingTranslations`
-5. Shows `loadingFallback` while active locale is loading (optional)
+5. Shows `loadingFallback` while active locale is loading (optional). The load starts in an effect, so `startedLocale` makes the render before it (first render, locale change) report loading too; otherwise raw keys show for a frame
 6. Static `translations` prop takes precedence over async-loaded ones (merged per locale)
 7. `loadedRef` (useRef) tracks loaded locales to avoid re-fetches across re-renders
 
@@ -171,7 +178,7 @@ When `loadTranslations` is provided:
 
 - **Nested keys**: `t("settings.profile")` traverses `{ settings: { profile: "..." } }`
 - **Interpolation**: `t("greeting", { name: "Ali" })` replaces `{{name}}`
-- **Pluralization**: `t("items", { count: 5 })` resolves `items_other` via `Intl.PluralRules`
+- **Pluralization**: `t("items", { count: 5 })` resolves `items_other` via `getPluralRules()` (`pluralRules.ts`): the engine's `Intl.PluralRules`, or a built-in CLDR table by language when it is missing, as on Hermes. `test/i18n/pluralRules.test.ts` compares the table with Node's ICU
 - **Fallback chain**: iterates `[locale, ...parents, ...fallbacks]` until a key is found
 - **`__DEV__` warnings**: logs when a key is missing
 
@@ -238,13 +245,13 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | Switch | `createRTLComponent` | Default |
 | ActivityIndicator | `createRTLComponent` | Default |
 | KeyboardAvoidingView | `createRTLComponent` | Default |
-| VirtualizedList | `createRTLComponent` | `{ additionalStyleProps: ["contentContainerStyle"] }` |
+| VirtualizedList | Custom forwardRef + memo | `useRTLListProps` (edge case 13) |
 | RefreshControl | `createRTLComponent` | Default |
 | SafeAreaView | `createRTLComponent` | Wraps `react-native-safe-area-context`'s SafeAreaView (optional peer dep, guarded `require()`); without it, a fallback that renders RN's deprecated core SafeAreaView (or `View` once RN removes it), looked up on first render so the import never triggers RN's deprecation warning. The fallback drops `edges`/`mode` |
 | ScrollView | Custom forwardRef | Horizontal RTL: `row-reverse` content, opens scrolled to the right-hand end (edge case 4); contentContainerStyle flipping |
-| FlatList | Custom forwardRef | Horizontal RTL scroll positioning, contentContainerStyle + columnWrapperStyle flipping |
-| SectionList | Custom forwardRef | contentContainerStyle flipping |
-| Image | Custom forwardRef | `flip` prop for mirroring, no createRTLComponent |
+| FlatList | Custom forwardRef | `useRTLListProps` (edge case 13); grid rows (`numColumns`) become `row-reverse`, with or without a columnWrapperStyle |
+| SectionList | Custom forwardRef | `useRTLListProps` (edge case 13) |
+| Image | Custom forwardRef | `flip` prop for mirroring (`mirrorImageStyle`), no createRTLComponent |
 | ImageBackground | Custom forwardRef | `flip` prop, imageStyle flipping |
 | DrawerLayoutAndroid | Custom forwardRef | Flips `drawerPosition` (left ↔ right) in RTL |
 | Button | Custom forwardRef | No style prop, direction context participation only |
@@ -270,6 +277,8 @@ Logical (swapped because I18nManager is always LTR):
 - `borderTopStartRadius` ↔ `borderTopEndRadius`
 - `borderBottomStartRadius` ↔ `borderBottomEndRadius`
 - `start` ↔ `end`
+- `marginInlineStart` ↔ `marginInlineEnd`, `paddingInlineStart` ↔ `paddingInlineEnd`, `insetInlineStart` ↔ `insetInlineEnd` (NativeWind's `start-*`/`end-*` compile to the last pair)
+- `borderStartStartRadius` ↔ `borderStartEndRadius`, `borderEndStartRadius` ↔ `borderEndEndRadius` (NativeWind's `rounded-s-*`/`rounded-e-*`)
 
 ### VALUE_FLIP (value swaps in RTL)
 
@@ -293,7 +302,7 @@ Logical (swapped because I18nManager is always LTR):
 
 3. **row-reverse double-flip**: `flexDirection: "row-reverse"` becomes `"row"` in RTL, which maintains the visual order. This is intentional — in an RTL context, "reverse" means LTR order.
 
-4. **Horizontal ScrollView start position**: In RTL, `ScrollView` adds `flexDirection: "row-reverse"` to `contentContainerStyle`, so the first item sits at the right-hand end of the content. A native scroll view still opens at offset 0 (the left-hand end), which would show the last items first. So `ScrollView` records its own width (`onLayout`) and its content width (`onContentSizeChange`), and once both are known calls `scrollTo({ x: content - layout, animated: false })`. It keeps following that end while the content grows (images loading, items added) and stops after the user's first drag (`onScrollBeginDrag`), so it never jumps after the user has scrolled. It does nothing in LTR, with `noFlip`, or when the app passes its own `contentOffset`. When the direction changes at runtime (`dir`, `noFlip` or the provider), it scrolls one frame later to the start of the new direction (the right-hand end in RTL, 0 in LTR), even if the user had scrolled; the sizes are unchanged then, so no layout event would trigger it. The app's own `onLayout`, `onContentSizeChange` and `onScrollBeginDrag` still run, and the `ref` is still the React Native `ScrollView` instance. Offsets stay physical (measured from the left). FlatList and SectionList work differently: they toggle `inverted` (`getEffectiveInverted`), which mirrors the list with a `scaleX: -1` transform, so offset 0 is their logical start.
+4. **Horizontal ScrollView start position**: In RTL, `ScrollView` adds `flexDirection: "row-reverse"` to `contentContainerStyle`, so the first item sits at the right-hand end of the content. Content narrower than the scroll view gets an auto left margin, which puts it on the right (unless it has a horizontal margin of its own). For wider content, a native scroll view still opens at offset 0 (the left-hand end), which would show the last items first. So `ScrollView` records its own width (`onLayout`) and its content width (`onContentSizeChange`), and once both are known calls `scrollTo({ x: content - layout, animated: false })`. It keeps following that end while the content grows (images loading, items added) and stops after the user's first drag (`onScrollBeginDrag`), so it never jumps after the user has scrolled. It does nothing in LTR, with `noFlip`, or when the app passes its own `contentOffset`. When the direction changes at runtime (`dir`, `noFlip` or the provider), it scrolls one frame later to the start of the new direction (the right-hand end in RTL, 0 in LTR), even if the user had scrolled; the sizes are unchanged then, so no layout event would trigger it. The app's own `onLayout`, `onContentSizeChange` and `onScrollBeginDrag` still run, and the `ref` is still the React Native `ScrollView` instance. Offsets stay physical (measured from the left). FlatList, SectionList and VirtualizedList work differently: they toggle `inverted` (`getEffectiveInverted`), which mirrors the list with a `scaleX: -1` transform, so offset 0 is their logical start.
 
 5. **WeakMap caching in flipStyle**: Flipped results are cached keyed by the original style object reference. This works well with `StyleSheet.create()` (stable references) but not with inline objects (new ref each render). This is acceptable — inline styles are fast to flip anyway.
 
@@ -311,15 +320,27 @@ Logical (swapped because I18nManager is always LTR):
 
 12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
 
+13. **Horizontal lists flip only half of each style** (`useRTLListProps`): In RTL a horizontal FlatList, SectionList or VirtualizedList toggles `inverted`. React Native then mirrors the scroll view with `scaleX: -1`, and mirrors each cell, the header and the footer back. The mirror already moves the content's and the list's own left padding, borders and corners to the right, so those are not flipped; only the list's placement (margins, `left`/`right`, `alignSelf`) is. For `ListHeaderComponentStyle` and `ListFooterComponentStyle` it is the reverse: the mirror handles placement, and padding and the rest are flipped. Vertical lists flip everything.
+
+14. **`sideEffects` in package.json lists the NativeWind entry**: `import "expo-rtl/nativewind"` is used only for its effect. With `sideEffects: false`, a tree-shaking bundler drops it. Any new side-effect entry point has to be added there.
+
 ## Automated tests
 
 `npm test` runs Jest (`@react-native/jest-preset`, React Native Testing Library) over `test/`:
 
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
-- `test/i18n/`: `translate` (fallback chain, nested keys, English and Arabic plural categories), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`
-- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
+- `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state and `loadingFallback` (`loadingState.test.tsx`)
+- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), function styles on Pressable, FlatList grids and horizontal lists, `flip` on images, phones with React Native's own RTL on (`nativeRTL.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
+
+## Releasing
+
+1. Set the version in `package.json` and `package-lock.json`, date its `CHANGELOG.md` entry, and merge to `main`.
+2. Publish a GitHub Release from `main` with the tag `v<version>`. `.github/workflows/publish.yml` checks the tag, builds, typechecks, tests and runs `npm stage publish`.
+3. Approve the version with 2FA under "Staged Packages" on npmjs.com. It is not public before that.
+
+There is no npm token. npm accepts the workflow through a trusted publisher in the package's settings on npmjs.com (GitHub Actions, `ibrahimtarhini01/expo-rtl`, `publish.yml`, no environment, direct `npm publish` not allowed). A new trusted publisher expires if nothing is published through it within 2 days, so create it right before a release.
 
 ## Test app
 
@@ -355,7 +376,7 @@ A second app, `../test-app-uniwind/`, demos the Uniwind integration (`expo-rtl/u
 
 ## How to add a new RTL language
 
-Add the BCP 47 language subtag to the `RTL_LANGUAGES` set in `src/i18n/localeDirection.ts`.
+Add the BCP 47 language subtag to the `RTL_LANGUAGES` set in `src/i18n/localeDirection.ts`. Only add languages that are RTL without a script subtag: `pa-Arab` or `ur-Latn` are decided by `RTL_SCRIPTS`.
 
 ## How style flipping works (for adding new properties)
 

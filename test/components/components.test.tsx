@@ -1,12 +1,20 @@
 import React from "react";
+import { Animated, Image as RNImage, StyleSheet, View as RNView } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 import {
   DirectionProvider,
+  FlatList,
+  Image,
+  ImageBackground,
+  Pressable,
   SafeAreaView,
   ScrollView,
+  SectionList,
   Text,
   TextInput,
   View,
+  VirtualizedList,
+  createRTLAnimatedComponent,
   useDirection,
 } from "../../src";
 import type { DirectionProviderProps } from "../../src/context/DirectionContext";
@@ -51,6 +59,152 @@ describe("View", () => {
     const props = screen.getByTestId("v").props;
     expect(props).not.toHaveProperty("dir");
     expect(props).not.toHaveProperty("noFlip");
+  });
+});
+
+describe("Pressable", () => {
+  it.each([
+    ["rtl", { paddingRight: 10, opacity: 1 }],
+    ["ltr", { paddingLeft: 10, opacity: 1 }],
+  ] as const)("applies a function style in %s", (dir, expected) => {
+    renderInDir(
+      dir,
+      <Pressable testID="p" style={({ pressed }) => ({ paddingLeft: 10, opacity: pressed ? 0.5 : 1 })} />
+    );
+    expect(styleOf("p")).toEqual(expected);
+  });
+});
+
+describe("Image and ImageBackground flip", () => {
+  const style = { marginLeft: 2, transform: [{ rotate: "45deg" }, { translateX: 5 }] };
+  const mirrored = {
+    marginRight: 2,
+    transform: [{ scaleX: -1 }, { rotate: "45deg" }, { translateX: 5 }],
+  };
+
+  it("mirrors in RTL and keeps the app's own transform", () => {
+    renderInDir("rtl", <Image testID="i" flip source={{ uri: "x" }} style={style} />);
+    expect(styleOf("i")).toEqual(mirrored);
+  });
+
+  it("does the same for ImageBackground's imageStyle", () => {
+    renderInDir(
+      "rtl",
+      <ImageBackground testID="bg" flip source={{ uri: "x" }} imageStyle={style as any} />
+    );
+    const image = screen.UNSAFE_getByType(RNImage);
+    expect(StyleSheet.flatten(image.props.style)).toMatchObject(mirrored);
+  });
+
+  it("supports string transforms and images without a style", () => {
+    renderInDir(
+      "rtl",
+      <>
+        <Image testID="string" flip source={{ uri: "x" }} style={{ transform: "rotate(45deg)" }} />
+        <Image testID="bare" flip source={{ uri: "x" }} />
+      </>
+    );
+    expect(styleOf("string")).toEqual({ transform: "scaleX(-1) rotate(45deg)" });
+    expect(styleOf("bare")).toEqual({ transform: [{ scaleX: -1 }] });
+  });
+
+  it("leaves the image alone in LTR", () => {
+    renderInDir("ltr", <Image testID="i" flip source={{ uri: "x" }} style={style} />);
+    expect(styleOf("i")).toEqual(style);
+  });
+});
+
+describe("FlatList, SectionList and VirtualizedList", () => {
+  const renderItem = ({ item }: { item: number }) => <RNView testID={`item-${item}`} />;
+  const rowStyle = () => StyleSheet.flatten(screen.getByTestId("item-1").parent!.parent!.props.style);
+  const grid = (props?: object) => (
+    <FlatList data={[1, 2]} numColumns={2} keyExtractor={String} renderItem={renderItem} {...props} />
+  );
+
+  it("lays grid rows out right to left in RTL", () => {
+    renderInDir("rtl", grid());
+    expect(rowStyle()).toEqual({ flexDirection: "row-reverse" });
+  });
+
+  it("flips columnWrapperStyle, but not its vertical alignItems", () => {
+    renderInDir("rtl", grid({ columnWrapperStyle: { paddingLeft: 4, alignItems: "flex-start" } }));
+    expect(rowStyle()).toEqual({
+      flexDirection: "row-reverse",
+      paddingRight: 4,
+      alignItems: "flex-start",
+    });
+  });
+
+  it.each([["ltr", {}], ["rtl", { noFlip: true }]] as const)("leaves grid rows alone in %s %j", (dir, props) => {
+    renderInDir(dir, grid(props));
+    expect(rowStyle()).toEqual({ flexDirection: "row" });
+  });
+
+  const mirror = { transform: [{ scaleX: -1 }] };
+  const edge = { marginLeft: 1, paddingLeft: 2 };
+  const lists: Array<[string, (props: any) => React.ReactElement]> = [
+    ["FlatList", (props) => <FlatList data={[1]} {...props} />],
+    ["SectionList", (props) => <SectionList sections={[{ data: [1] }]} {...props} />],
+    [
+      "VirtualizedList",
+      (props) => (
+        <VirtualizedList data={[1]} getItem={(d: number[], i: number) => d[i]} getItemCount={(d: number[]) => d.length} {...props} />
+      ),
+    ],
+  ];
+  const props = {
+    testID: "list",
+    keyExtractor: String,
+    renderItem,
+    style: edge,
+    contentContainerStyle: { paddingLeft: 16 },
+    ListHeaderComponent: <RNView testID="header" />,
+    ListHeaderComponentStyle: edge,
+    ListFooterComponent: <RNView testID="footer" />,
+    ListFooterComponentStyle: edge,
+  };
+  const wrapperStyle = (id: string) => StyleSheet.flatten(screen.getByTestId(id).parent!.parent!.props.style);
+
+  describe.each(lists)("%s", (_name, list) => {
+    it("flips every style of a vertical list in RTL", () => {
+      renderInDir("rtl", list(props));
+      const flipped = { marginRight: 1, paddingRight: 2 };
+      expect(styleOf("list")).toEqual(flipped);
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingRight: 16 });
+      expect(wrapperStyle("header")).toEqual(flipped);
+      expect(wrapperStyle("footer")).toEqual(flipped);
+    });
+
+    // `inverted` mirrors the whole list, then each cell, header and footer back.
+    // Whatever the mirror already moves to the right must stay unflipped.
+    it("mirrors a horizontal list in RTL and flips only what the mirror does not", () => {
+      renderInDir("rtl", list({ ...props, horizontal: true }));
+      expect(styleOf("list")).toEqual({ ...mirror, marginRight: 1, paddingLeft: 2 });
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingLeft: 16 });
+      expect(wrapperStyle("header")).toEqual({ ...mirror, marginLeft: 1, paddingRight: 2 });
+      expect(wrapperStyle("footer")).toEqual({ ...mirror, marginLeft: 1, paddingRight: 2 });
+    });
+
+    it.each([["ltr", {}], ["rtl", { noFlip: true }]] as const)("leaves a horizontal list alone in %s %j", (dir, extra) => {
+      renderInDir(dir, list({ ...props, ...extra, horizontal: true }));
+      expect(styleOf("list")).toEqual(edge);
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingLeft: 16 });
+      expect(wrapperStyle("header")).toEqual(edge);
+    });
+
+    it("passes dir on to its items and not to the native view", () => {
+      renderInDir("ltr", list({ ...props, dir: "rtl", renderItem: () => <View testID="child" style={{ left: 1 }} /> }));
+      expect(styleOf("child")).toEqual({ right: 1 });
+      expect(screen.getByTestId("list").props).not.toHaveProperty("dir");
+    });
+  });
+});
+
+describe("createRTLAnimatedComponent", () => {
+  it("accepts a falsy style in RTL", () => {
+    const Box = createRTLAnimatedComponent(Animated.View);
+    renderInDir("rtl", <Box testID="a" style={false} />);
+    expect(styleOf("a")).toEqual({});
   });
 });
 
@@ -131,7 +285,7 @@ describe("SafeAreaView", () => {
 
 describe("ScrollView", () => {
   it.each([
-    [true, { paddingRight: 8, flexDirection: "row-reverse" }],
+    [true, { paddingRight: 8, flexDirection: "row-reverse", marginLeft: "auto" }],
     [false, { paddingRight: 8 }],
   ])("horizontal=%s: reverses content only when horizontal", (horizontal, expected) => {
     renderInDir(
@@ -143,5 +297,23 @@ describe("ScrollView", () => {
       />
     );
     expect(styleOf("s", "contentContainerStyle")).toEqual(expected);
+  });
+
+  it("does not flip the vertical alignItems of horizontal content", () => {
+    renderInDir("rtl", <ScrollView testID="s" horizontal contentContainerStyle={{ alignItems: "flex-start" }} />);
+    expect(styleOf("s", "contentContainerStyle")).toEqual({
+      alignItems: "flex-start",
+      flexDirection: "row-reverse",
+      marginLeft: "auto",
+    });
+  });
+
+  // The auto margin puts content narrower than the scroll view on the right.
+  it("keeps the content's own horizontal margin instead of the auto margin", () => {
+    renderInDir("rtl", <ScrollView testID="s" horizontal contentContainerStyle={{ marginHorizontal: 16 }} />);
+    expect(styleOf("s", "contentContainerStyle")).toEqual({
+      marginHorizontal: 16,
+      flexDirection: "row-reverse",
+    });
   });
 });

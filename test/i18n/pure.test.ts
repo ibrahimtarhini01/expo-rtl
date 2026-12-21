@@ -11,6 +11,7 @@ describe("buildFallbackChain", () => {
   it.each<[string, string | string[] | undefined, string[]]>([
     ["ar-EG", "en", ["ar-EG", "ar", "en"]],
     ["zh-Hant-TW", ["en"], ["zh-Hant-TW", "zh-Hant", "zh", "en"]],
+    ["ar_EG", "en", ["ar_EG", "ar", "en"]],
     ["en", undefined, ["en"]],
     ["en", ["fr", "de"], ["en", "fr", "de"]],
   ])("%s + %j -> %j", (locale, fb, expected) => {
@@ -47,14 +48,21 @@ describe("interpolate", () => {
 });
 
 describe("directionForLocale", () => {
-  it.each(["ar", "ar-EG", "he", "fa-IR", "ur", "ps", "yi", "ku", "dv", "AR-sa"])(
+  it.each([
+    "ar", "ar-EG", "he", "fa-IR", "ur", "ps", "yi", "ku", "dv", "AR-sa",
+    "ar_EG", "iw", "ckb", "ckb-IQ", "sd", "ug", "pnb", "syr",
+    "pa-Arab-PK", "az-Arab", "uz_Arab_AF", "ha-Arab",
+  ])(
     "%s is rtl",
     (locale) => {
       expect(directionForLocale(locale)).toBe("rtl");
     }
   );
 
-  it.each(["en", "en-US", "fr", "zh-Hant-TW", "tr", "arn"])("%s is ltr", (locale) => {
+  it.each([
+    "en", "en-US", "fr", "zh-Hant-TW", "tr", "arn",
+    "ha", "ha-NG", "ur-Latn", "ks-Deva", "ku-Latn-TR", "pa-Guru", "de-1996",
+  ])("%s is ltr", (locale) => {
     expect(directionForLocale(locale)).toBe("ltr");
   });
 });

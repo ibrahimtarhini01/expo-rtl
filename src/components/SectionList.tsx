@@ -4,42 +4,15 @@ import {
   type SectionListProps,
 } from "react-native";
 import { DirectionProvider } from "../context/DirectionContext";
-import { useRTLDirection } from "../hooks/useRTLDirection";
-import { getEffectiveInverted } from "../utils/getEffectiveInverted";
-import { resolveStyle } from "../transform/resolveStyle";
+import { useRTLListProps } from "../hooks/useRTLListProps";
 import type { DirectionProp } from "../types";
 
 type Props<T> = SectionListProps<T> & { dir?: DirectionProp; noFlip?: boolean; className?: string };
 
 function SectionListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNSectionList<T>>) {
-  // Strip all custom props so they never reach the native component
-  const {
-    dir,
-    noFlip,
-    style,
-    contentContainerStyle,
-    horizontal,
-    inverted,
-    ...rest
-  } = props as any;
-
-  const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
-  const isRTLHorizontal = horizontal && shouldFlip;
-
-  // For RTL horizontal, toggle the inverted prop to reverse scroll direction
-  const effectiveInverted = getEffectiveInverted(inverted, isRTLHorizontal);
-
-  const resolvedStyle = resolveStyle(style, effectiveDirection);
-  const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
-
-  const element = React.createElement(RNSectionList, {
-    ...rest,
-    horizontal,
-    inverted: effectiveInverted,
-    style: resolvedStyle,
-    contentContainerStyle: resolvedContentStyle,
-    ref: forwardedRef,
-  });
+  const { dir } = props;
+  const { listProps, direction } = useRTLListProps(props);
+  const element = React.createElement(RNSectionList, { ...listProps, ref: forwardedRef });
 
   if (dir) {
     return React.createElement(DirectionProvider, {
