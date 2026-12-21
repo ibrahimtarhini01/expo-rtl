@@ -150,11 +150,21 @@ export function RTLProvider({
 
   // Async translations
   const [asyncTranslations, setAsyncTranslations] = useState<Translations>({});
-  const [isLoadingTranslations, setIsLoadingTranslations] = useState(false);
+  const [isLoading, setIsLoadingTranslations] = useState(false);
+  // The effect below starts a load only after the render that asks for it, so
+  // that render (the first one, or a locale change) has to report loading itself.
+  // Otherwise it shows raw keys for a frame before `loadingFallback`.
+  const [startedLocale, setStartedLocale] = useState<string | null>(null);
+  const isLoadingTranslations =
+    isLoading ||
+    (loadTranslations != null &&
+      startedLocale !== activeLocale &&
+      asyncTranslations[activeLocale] == null);
   const loadedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!loadTranslations) return;
+    setStartedLocale(activeLocale);
 
     // Load all locales in the fallback chain that haven't been loaded yet
     const toLoad = fallbackChain.filter((loc) => !loadedRef.current.has(loc));

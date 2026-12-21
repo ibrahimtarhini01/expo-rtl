@@ -1,3 +1,5 @@
+import { toBcp47 } from "../utils/toBcp47";
+
 /** @internal */
 export type PluralCategory = "zero" | "one" | "two" | "few" | "many" | "other";
 
@@ -20,7 +22,8 @@ const cache = new Map<string, PluralRules>();
 export function getPluralRules(locale: string): PluralRules {
   let rules = cache.get(locale);
   if (!rules) {
-    rules = nativePluralRules(locale) ?? builtInPluralRules(locale);
+    const tag = toBcp47(locale);
+    rules = nativePluralRules(tag) ?? builtInPluralRules(tag);
     cache.set(locale, rules);
   }
   return rules;

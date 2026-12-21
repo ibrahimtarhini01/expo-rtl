@@ -1,6 +1,6 @@
 import React from "react";
-import { act, renderHook } from "@testing-library/react-native";
-import { RTLProvider, useRTL } from "../../src";
+import { act, render, renderHook, screen } from "@testing-library/react-native";
+import { RTLProvider, Text, useRTL } from "../../src";
 import type { TranslationMap } from "../../src";
 
 function setup() {
@@ -45,3 +45,48 @@ describe("isLoadingTranslations", () => {
     expect(result.current.t("hello")).toBe("Hallo");
   });
 });
+
+describe("loadingFallback", () => {
+  it("shows from the first render and on a locale change, never raw keys", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const painted: string[] = [];
+    let setLocale!: (locale: string) => void;
+    const Greeting = () => {
+      const { t, setLocale: set } = useRTL();
+      setLocale = set;
+      painted.push(t("hello"));
+      return <Text>{t("hello")}</Text>;
+    };
+    const loadTranslations = async (locale: string) => ({ hello: locale === "fr" ? "Bonjour" : "Hello" });
+    render(
+      <RTLProvider defaultLocale="en" loadTranslations={loadTranslations} loadingFallback={<Loading />}>
+        <Greeting />
+      </RTLProvider>
+    );
+    expect(screen.getByTestId("loading")).toBeTruthy();
+    await act(async () => {});
+    await act(async () => setLocale("fr"));
+
+    expect(screen.getByText("Bonjour")).toBeTruthy();
+    expect(new Set(painted)).toEqual(new Set(["Hello", "Bonjour"]));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("gives way to the children when a load fails", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    render(
+      <RTLProvider
+        defaultLocale="en"
+        loadTranslations={() => Promise.reject(new Error("offline"))}
+        loadingFallback={<Loading />}
+      >
+        <Text testID="child">x</Text>
+      </RTLProvider>
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("child")).toBeTruthy();
+    expect(screen.queryByTestId("loading")).toBeNull();
+  });
+});
+
+const Loading = () => <Text testID="loading">…</Text>;
