@@ -38,6 +38,17 @@ export const PROPERTY_SWAP: Record<string, string> = {
   borderBottomEndRadius: "borderBottomStartRadius",
   start: "end",
   end: "start",
+  marginInlineStart: "marginInlineEnd",
+  marginInlineEnd: "marginInlineStart",
+  paddingInlineStart: "paddingInlineEnd",
+  paddingInlineEnd: "paddingInlineStart",
+  insetInlineStart: "insetInlineEnd",
+  insetInlineEnd: "insetInlineStart",
+  // border-{block side}-{inline side}-radius: only the inline side swaps.
+  borderStartStartRadius: "borderStartEndRadius",
+  borderStartEndRadius: "borderStartStartRadius",
+  borderEndStartRadius: "borderEndEndRadius",
+  borderEndEndRadius: "borderEndStartRadius",
 };
 
 // Properties whose string values flip in RTL

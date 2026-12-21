@@ -1,10 +1,10 @@
 import React from "react";
 import {
   ImageBackground as RNImageBackground,
-  StyleSheet,
   type ImageBackgroundProps,
 } from "react-native";
 import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { mirrorImageStyle } from "../transform/mirrorImageStyle";
 import { resolveStyle } from "../transform/resolveStyle";
 import type { Direction, DirectionProp } from "../types";
 
@@ -35,7 +35,7 @@ export const ImageBackground = React.forwardRef<RNImageBackground, Props>(
 
     const shouldFlip = flip && direction === "rtl";
     const finalImageStyle = shouldFlip
-      ? StyleSheet.flatten([resolvedImageStyle, { transform: [{ scaleX: -1 }] }])
+      ? mirrorImageStyle(imageStyle, resolvedImageStyle)
       : resolvedImageStyle;
 
     const element = React.createElement(RNImageBackground, {

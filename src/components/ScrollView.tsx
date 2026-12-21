@@ -5,8 +5,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewProps,
-  type StyleProp,
-  type ViewStyle,
 } from "react-native";
 import { DirectionProvider } from "../context/DirectionContext";
 import { useRTLDirection } from "../hooks/useRTLDirection";
@@ -93,19 +91,20 @@ export const ScrollView: React.ForwardRefExoticComponent<
       : { onLayout, onContentSizeChange, onScrollBeginDrag };
 
     const resolvedStyle = resolveStyle(style, effectiveDirection);
-    const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
-
-    // For RTL horizontal, reverse content direction so items render right-to-left
-    const finalContentStyle: StyleProp<ViewStyle> = isRTLHorizontal
-      ? [resolvedContentStyle, { flexDirection: "row-reverse" }]
-      : resolvedContentStyle;
+    // Horizontal content is a row, which flips to row-reverse so items render
+    // right-to-left. Saying so before the flip also keeps `alignItems`, which is
+    // vertical here, from being flipped.
+    const resolvedContentStyle = resolveStyle(
+      isRTLHorizontal ? [contentContainerStyle, { flexDirection: "row" }] : contentContainerStyle,
+      effectiveDirection
+    );
 
     const element = React.createElement(RNScrollView, {
       ...rest,
       ...positionHandlers,
       horizontal,
       style: resolvedStyle,
-      contentContainerStyle: finalContentStyle,
+      contentContainerStyle: resolvedContentStyle,
       ref: scrollRef,
     });
 

@@ -30,7 +30,12 @@ function SectionListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNSectionL
   const effectiveInverted = getEffectiveInverted(inverted, isRTLHorizontal);
 
   const resolvedStyle = resolveStyle(style, effectiveDirection);
-  const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
+  // A horizontal list in RTL is mirrored as a whole by `inverted`, which already
+  // moves its content's left padding to the right. Flipping here would undo that.
+  const resolvedContentStyle = resolveStyle(
+    contentContainerStyle,
+    isRTLHorizontal ? "ltr" : effectiveDirection
+  );
 
   const element = React.createElement(RNSectionList, {
     ...rest,

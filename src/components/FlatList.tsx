@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   FlatList as RNFlatList,
   type FlatListProps,
@@ -19,6 +19,7 @@ function FlatListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNFlatList<T>
     style,
     contentContainerStyle,
     columnWrapperStyle,
+    numColumns,
     horizontal,
     inverted,
     ...rest
@@ -31,11 +32,28 @@ function FlatListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNFlatList<T>
   const effectiveInverted = getEffectiveInverted(inverted, isRTLHorizontal);
 
   const resolvedStyle = resolveStyle(style, effectiveDirection);
-  const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
-  const resolvedColumnStyle = resolveStyle(columnWrapperStyle, effectiveDirection);
+  // A horizontal list in RTL is mirrored as a whole by `inverted`, which already
+  // moves its content's left padding to the right. Flipping here would undo that.
+  const resolvedContentStyle = resolveStyle(
+    contentContainerStyle,
+    isRTLHorizontal ? "ltr" : effectiveDirection
+  );
+  // React Native lays each row of a grid out with its own `flexDirection: "row"`,
+  // so the row has to be flipped even when the app sets no columnWrapperStyle.
+  // Memoized: a new style object would re-render every row.
+  const isRTLGrid = numColumns > 1 && shouldFlip;
+  const resolvedColumnStyle = useMemo(
+    () =>
+      resolveStyle(
+        isRTLGrid ? [{ flexDirection: "row" }, columnWrapperStyle] : columnWrapperStyle,
+        effectiveDirection
+      ),
+    [isRTLGrid, columnWrapperStyle, effectiveDirection]
+  );
 
   const element = React.createElement(RNFlatList, {
     ...rest,
+    numColumns,
     horizontal,
     inverted: effectiveInverted,
     style: resolvedStyle,

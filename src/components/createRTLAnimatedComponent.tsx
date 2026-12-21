@@ -36,9 +36,11 @@ function flipAnimatedTransforms(
  * Handles both static and Animated.Value values in the same style object.
  */
 function resolveAnimatedStyle(style: any, direction: Direction): any {
-  if (style == null) return undefined;
+  if (typeof style === "function") {
+    return (...args: unknown[]) => resolveAnimatedStyle(style(...args), direction);
+  }
   const flat = StyleSheet.flatten(style);
-  if (direction === "ltr") return flat;
+  if (flat == null || direction === "ltr") return flat ?? undefined;
 
   const { transform, ...rest } = flat as any;
   const flippedRest = flipStyle(rest);
