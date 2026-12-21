@@ -13,6 +13,7 @@ import {
   Text,
   TextInput,
   View,
+  VirtualizedList,
   createRTLAnimatedComponent,
   useDirection,
 } from "../../src";
@@ -113,7 +114,7 @@ describe("Image and ImageBackground flip", () => {
   });
 });
 
-describe("FlatList and SectionList", () => {
+describe("FlatList, SectionList and VirtualizedList", () => {
   const renderItem = ({ item }: { item: number }) => <RNView testID={`item-${item}`} />;
   const rowStyle = () => StyleSheet.flatten(screen.getByTestId("item-1").parent!.parent!.props.style);
   const grid = (props?: object) => (
@@ -139,28 +140,63 @@ describe("FlatList and SectionList", () => {
     expect(rowStyle()).toEqual({ flexDirection: "row" });
   });
 
-  // `inverted` mirrors the whole list, padding included.
-  it("does not flip contentContainerStyle of a horizontal list, which is mirrored already", () => {
-    const props = { horizontal: true, contentContainerStyle: { paddingLeft: 16 }, renderItem };
-    renderInDir(
-      "rtl",
-      <>
-        <FlatList testID="flat" data={[1]} keyExtractor={String} {...props} />
-        <SectionList testID="section" sections={[{ data: [2] }]} keyExtractor={String} {...props} />
-      </>
-    );
-    for (const id of ["flat", "section"]) {
-      expect(styleOf(id)).toEqual({ transform: [{ scaleX: -1 }] });
-      expect(styleOf(id, "contentContainerStyle")).toEqual({ paddingLeft: 16 });
-    }
-  });
+  const mirror = { transform: [{ scaleX: -1 }] };
+  const edge = { marginLeft: 1, paddingLeft: 2 };
+  const lists: Array<[string, (props: any) => React.ReactElement]> = [
+    ["FlatList", (props) => <FlatList data={[1]} {...props} />],
+    ["SectionList", (props) => <SectionList sections={[{ data: [1] }]} {...props} />],
+    [
+      "VirtualizedList",
+      (props) => (
+        <VirtualizedList data={[1]} getItem={(d: number[], i: number) => d[i]} getItemCount={(d: number[]) => d.length} {...props} />
+      ),
+    ],
+  ];
+  const props = {
+    testID: "list",
+    keyExtractor: String,
+    renderItem,
+    style: edge,
+    contentContainerStyle: { paddingLeft: 16 },
+    ListHeaderComponent: <RNView testID="header" />,
+    ListHeaderComponentStyle: edge,
+    ListFooterComponent: <RNView testID="footer" />,
+    ListFooterComponentStyle: edge,
+  };
+  const wrapperStyle = (id: string) => StyleSheet.flatten(screen.getByTestId(id).parent!.parent!.props.style);
 
-  it("still flips contentContainerStyle of a vertical list", () => {
-    renderInDir(
-      "rtl",
-      <FlatList testID="f" data={[1]} keyExtractor={String} renderItem={renderItem} contentContainerStyle={{ paddingLeft: 16 }} />
-    );
-    expect(styleOf("f", "contentContainerStyle")).toEqual({ paddingRight: 16 });
+  describe.each(lists)("%s", (_name, list) => {
+    it("flips every style of a vertical list in RTL", () => {
+      renderInDir("rtl", list(props));
+      const flipped = { marginRight: 1, paddingRight: 2 };
+      expect(styleOf("list")).toEqual(flipped);
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingRight: 16 });
+      expect(wrapperStyle("header")).toEqual(flipped);
+      expect(wrapperStyle("footer")).toEqual(flipped);
+    });
+
+    // `inverted` mirrors the whole list, then each cell, header and footer back.
+    // Whatever the mirror already moves to the right must stay unflipped.
+    it("mirrors a horizontal list in RTL and flips only what the mirror does not", () => {
+      renderInDir("rtl", list({ ...props, horizontal: true }));
+      expect(styleOf("list")).toEqual({ ...mirror, marginRight: 1, paddingLeft: 2 });
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingLeft: 16 });
+      expect(wrapperStyle("header")).toEqual({ ...mirror, marginLeft: 1, paddingRight: 2 });
+      expect(wrapperStyle("footer")).toEqual({ ...mirror, marginLeft: 1, paddingRight: 2 });
+    });
+
+    it.each([["ltr", {}], ["rtl", { noFlip: true }]] as const)("leaves a horizontal list alone in %s %j", (dir, extra) => {
+      renderInDir(dir, list({ ...props, ...extra, horizontal: true }));
+      expect(styleOf("list")).toEqual(edge);
+      expect(styleOf("list", "contentContainerStyle")).toEqual({ paddingLeft: 16 });
+      expect(wrapperStyle("header")).toEqual(edge);
+    });
+
+    it("passes dir on to its items and not to the native view", () => {
+      renderInDir("ltr", list({ ...props, dir: "rtl", renderItem: () => <View testID="child" style={{ left: 1 }} /> }));
+      expect(styleOf("child")).toEqual({ right: 1 });
+      expect(screen.getByTestId("list").props).not.toHaveProperty("dir");
+    });
   });
 });
 

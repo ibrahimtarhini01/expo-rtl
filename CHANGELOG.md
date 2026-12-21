@@ -36,9 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FlatList` with `numColumns` kept its columns left-to-right in RTL.
 - `flip` on `Image` and `ImageBackground` replaced the image's own `transform`.
   Both now apply.
-- Horizontal `FlatList` and `SectionList` in RTL put one-sided
-  `contentContainerStyle` padding on the wrong side, and a horizontal
-  `ScrollView` flipped its content's vertical `alignItems`.
+- Horizontal `FlatList` and `SectionList` in RTL put one-sided padding, borders
+  and corners (`style` and `contentContainerStyle`) on the wrong side, and a
+  horizontal `ScrollView` flipped its content's vertical `alignItems`.
+- A horizontal `VirtualizedList` in RTL now starts from the right, like
+  `FlatList`.
+- `ListHeaderComponentStyle` and `ListFooterComponentStyle` are flipped.
 - `borderStartStartRadius` and the other three logical corners,
   `insetInlineStart`/`End`, `marginInlineStart`/`End` and
   `paddingInlineStart`/`End` are flipped. NativeWind's `rounded-s-*`,

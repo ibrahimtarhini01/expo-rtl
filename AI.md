@@ -24,7 +24,7 @@ expo-rtl/src/
 │   ├── ImageBackground.tsx     # Custom wrapper (has flip prop + imageStyle flipping)
 │   ├── ScrollView.tsx          # Custom wrapper (horizontal RTL scroll positioning)
 │   ├── FlatList.tsx            # Custom wrapper (horizontal RTL scroll positioning)
-│   ├── SectionList.tsx         # Custom wrapper (contentContainerStyle)
+│   ├── SectionList.tsx         # Custom wrapper (useRTLListProps)
 │   ├── DrawerLayoutAndroid.tsx # Custom wrapper (flips drawerPosition left ↔ right)
 │   ├── Button.tsx              # Minimal wrapper (no style prop, direction context only)
 │   ├── View.tsx                # createRTLComponent(RNView)
@@ -40,20 +40,22 @@ expo-rtl/src/
 │   ├── Modal.tsx               # createRTLComponent(RNModal)
 │   ├── Switch.tsx              # createRTLComponent(RNSwitch)
 │   ├── ActivityIndicator.tsx   # createRTLComponent(RNActivityIndicator)
-│   ├── VirtualizedList.tsx     # createRTLComponent with contentContainerStyle
+│   ├── VirtualizedList.tsx     # Custom wrapper (useRTLListProps)
 │   └── RefreshControl.tsx      # createRTLComponent(RNRefreshControl)
 ├── transform/
 │   ├── propertyMap.ts          # Static tables: PROPERTY_SWAP, VALUE_FLIP, CROSS_AXIS_FLIP, NEGATE_TRANSFORMS
+│   ├── resolveMirroredStyle.ts # Internal: flips half of a style, for horizontal lists (edge case 13)
 │   ├── mirrorImageStyle.ts     # Internal: `flip` prop of Image/ImageBackground, keeps the app's own transform
 │   ├── flipStyle.ts            # Transforms a style object for RTL using the maps
 │   └── resolveStyle.ts         # Flatten + flip (no-op for LTR); wraps function styles, tolerates falsy ones
 ├── hooks/
 │   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
 │   ├── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
+│   ├── useRTLListProps.ts      # Internal: RTL props shared by FlatList, SectionList and VirtualizedList
 │   └── useRTLDirection.ts      # Internal: resolves dir prop + noFlip + inherited direction (shared by all components)
 ├── utils/
 │   ├── toBcp47.ts              # Internal: ar_EG → ar-EG, for Intl
-│   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal FlatList/SectionList in RTL
+│   └── getEffectiveInverted.ts # Internal: toggles `inverted` for horizontal lists in RTL
 ├── i18n/
 │   ├── I18nProvider.tsx        # RTLProvider — controlled/uncontrolled locale, persistence, async loading
 │   ├── index.ts                # i18n-only entry point (expo-rtl/i18n)
@@ -243,12 +245,12 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | Switch | `createRTLComponent` | Default |
 | ActivityIndicator | `createRTLComponent` | Default |
 | KeyboardAvoidingView | `createRTLComponent` | Default |
-| VirtualizedList | `createRTLComponent` | `{ additionalStyleProps: ["contentContainerStyle"] }` |
+| VirtualizedList | Custom forwardRef + memo | `useRTLListProps` (edge case 13) |
 | RefreshControl | `createRTLComponent` | Default |
 | SafeAreaView | `createRTLComponent` | Wraps `react-native-safe-area-context`'s SafeAreaView (optional peer dep, guarded `require()`); without it, a fallback that renders RN's deprecated core SafeAreaView (or `View` once RN removes it), looked up on first render so the import never triggers RN's deprecation warning. The fallback drops `edges`/`mode` |
 | ScrollView | Custom forwardRef | Horizontal RTL: `row-reverse` content, opens scrolled to the right-hand end (edge case 4); contentContainerStyle flipping |
-| FlatList | Custom forwardRef | Horizontal RTL scroll positioning; contentContainerStyle flipping (vertical only, edge case 13); grid rows (`numColumns`) become `row-reverse`, with or without a columnWrapperStyle |
-| SectionList | Custom forwardRef | contentContainerStyle flipping (vertical only, edge case 13) |
+| FlatList | Custom forwardRef | `useRTLListProps` (edge case 13); grid rows (`numColumns`) become `row-reverse`, with or without a columnWrapperStyle |
+| SectionList | Custom forwardRef | `useRTLListProps` (edge case 13) |
 | Image | Custom forwardRef | `flip` prop for mirroring (`mirrorImageStyle`), no createRTLComponent |
 | ImageBackground | Custom forwardRef | `flip` prop, imageStyle flipping |
 | DrawerLayoutAndroid | Custom forwardRef | Flips `drawerPosition` (left ↔ right) in RTL |
@@ -300,7 +302,7 @@ Logical (swapped because I18nManager is always LTR):
 
 3. **row-reverse double-flip**: `flexDirection: "row-reverse"` becomes `"row"` in RTL, which maintains the visual order. This is intentional — in an RTL context, "reverse" means LTR order.
 
-4. **Horizontal ScrollView start position**: In RTL, `ScrollView` adds `flexDirection: "row-reverse"` to `contentContainerStyle`, so the first item sits at the right-hand end of the content. A native scroll view still opens at offset 0 (the left-hand end), which would show the last items first. So `ScrollView` records its own width (`onLayout`) and its content width (`onContentSizeChange`), and once both are known calls `scrollTo({ x: content - layout, animated: false })`. It keeps following that end while the content grows (images loading, items added) and stops after the user's first drag (`onScrollBeginDrag`), so it never jumps after the user has scrolled. It does nothing in LTR, with `noFlip`, or when the app passes its own `contentOffset`. When the direction changes at runtime (`dir`, `noFlip` or the provider), it scrolls one frame later to the start of the new direction (the right-hand end in RTL, 0 in LTR), even if the user had scrolled; the sizes are unchanged then, so no layout event would trigger it. The app's own `onLayout`, `onContentSizeChange` and `onScrollBeginDrag` still run, and the `ref` is still the React Native `ScrollView` instance. Offsets stay physical (measured from the left). FlatList and SectionList work differently: they toggle `inverted` (`getEffectiveInverted`), which mirrors the list with a `scaleX: -1` transform, so offset 0 is their logical start.
+4. **Horizontal ScrollView start position**: In RTL, `ScrollView` adds `flexDirection: "row-reverse"` to `contentContainerStyle`, so the first item sits at the right-hand end of the content. A native scroll view still opens at offset 0 (the left-hand end), which would show the last items first. So `ScrollView` records its own width (`onLayout`) and its content width (`onContentSizeChange`), and once both are known calls `scrollTo({ x: content - layout, animated: false })`. It keeps following that end while the content grows (images loading, items added) and stops after the user's first drag (`onScrollBeginDrag`), so it never jumps after the user has scrolled. It does nothing in LTR, with `noFlip`, or when the app passes its own `contentOffset`. When the direction changes at runtime (`dir`, `noFlip` or the provider), it scrolls one frame later to the start of the new direction (the right-hand end in RTL, 0 in LTR), even if the user had scrolled; the sizes are unchanged then, so no layout event would trigger it. The app's own `onLayout`, `onContentSizeChange` and `onScrollBeginDrag` still run, and the `ref` is still the React Native `ScrollView` instance. Offsets stay physical (measured from the left). FlatList, SectionList and VirtualizedList work differently: they toggle `inverted` (`getEffectiveInverted`), which mirrors the list with a `scaleX: -1` transform, so offset 0 is their logical start.
 
 5. **WeakMap caching in flipStyle**: Flipped results are cached keyed by the original style object reference. This works well with `StyleSheet.create()` (stable references) but not with inline objects (new ref each render). This is acceptable — inline styles are fast to flip anyway.
 
@@ -318,7 +320,7 @@ Logical (swapped because I18nManager is always LTR):
 
 12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
 
-13. **Horizontal lists do not flip contentContainerStyle**: In RTL a horizontal FlatList/SectionList toggles `inverted`, and the `scaleX: -1` on the scroll view mirrors everything inside it, content padding included. Flipping `paddingLeft` as well would put it back on the left.
+13. **Horizontal lists flip only half of each style** (`useRTLListProps`): In RTL a horizontal FlatList, SectionList or VirtualizedList toggles `inverted`. React Native then mirrors the scroll view with `scaleX: -1`, and mirrors each cell, the header and the footer back. The mirror already moves the content's and the list's own left padding, borders and corners to the right, so those are not flipped; only the list's placement (margins, `left`/`right`, `alignSelf`) is. For `ListHeaderComponentStyle` and `ListFooterComponentStyle` it is the reverse: the mirror handles placement, and padding and the rest are flipped. Vertical lists flip everything.
 
 14. **`sideEffects` in package.json lists the NativeWind entry**: `import "expo-rtl/nativewind"` is used only for its effect. With `sideEffects: false`, a tree-shaking bundler drops it. Any new side-effect entry point has to be added there.
 
