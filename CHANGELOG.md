@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Horizontal `FlatList` and `SectionList` in RTL put one-sided padding, borders
   and corners (`style` and `contentContainerStyle`) on the wrong side, and a
   horizontal `ScrollView` flipped its content's vertical `alignItems`.
+- A horizontal `ScrollView` in RTL whose content is narrower than itself showed
+  that content on the left. It is now on the right.
 - A horizontal `VirtualizedList` in RTL now starts from the right, like
   `FlatList`.
 - `ListHeaderComponentStyle` and `ListFooterComponentStyle` are flipped.

@@ -285,7 +285,7 @@ describe("SafeAreaView", () => {
 
 describe("ScrollView", () => {
   it.each([
-    [true, { paddingRight: 8, flexDirection: "row-reverse" }],
+    [true, { paddingRight: 8, flexDirection: "row-reverse", marginLeft: "auto" }],
     [false, { paddingRight: 8 }],
   ])("horizontal=%s: reverses content only when horizontal", (horizontal, expected) => {
     renderInDir(
@@ -303,6 +303,16 @@ describe("ScrollView", () => {
     renderInDir("rtl", <ScrollView testID="s" horizontal contentContainerStyle={{ alignItems: "flex-start" }} />);
     expect(styleOf("s", "contentContainerStyle")).toEqual({
       alignItems: "flex-start",
+      flexDirection: "row-reverse",
+      marginLeft: "auto",
+    });
+  });
+
+  // The auto margin puts content narrower than the scroll view on the right.
+  it("keeps the content's own horizontal margin instead of the auto margin", () => {
+    renderInDir("rtl", <ScrollView testID="s" horizontal contentContainerStyle={{ marginHorizontal: 16 }} />);
+    expect(styleOf("s", "contentContainerStyle")).toEqual({
+      marginHorizontal: 16,
       flexDirection: "row-reverse",
     });
   });

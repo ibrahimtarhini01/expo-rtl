@@ -1,10 +1,13 @@
 import React, { useEffect, useImperativeHandle, useRef } from "react";
 import {
   ScrollView as RNScrollView,
+  StyleSheet,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewProps,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { DirectionProvider } from "../context/DirectionContext";
 import { useRTLDirection } from "../hooks/useRTLDirection";
@@ -15,6 +18,20 @@ type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; classNam
 
 // See Image.tsx for why the ref type is spelled this way.
 type ScrollViewRef = React.ComponentRef<typeof RNScrollView>;
+
+/**
+ * Content narrower than a horizontal scroll view sits at its left-hand end. An
+ * auto margin (flipped to the left in RTL) moves it to the right-hand end, and
+ * is 0 when the content is wider. Unlike `flexGrow`, it leaves the content's
+ * size alone. Content with a horizontal margin of its own keeps that instead.
+ */
+function alignToStart(contentContainerStyle: StyleProp<ViewStyle>): ViewStyle | null {
+  const style = StyleSheet.flatten(contentContainerStyle) ?? {};
+  const hasMargin = Object.keys(style).some((key) =>
+    /^margin($|Horizontal|Inline|Left|Right|Start|End)/.test(key)
+  );
+  return hasMargin ? null : { marginRight: "auto" };
+}
 
 export const ScrollView: React.ForwardRefExoticComponent<
   React.PropsWithoutRef<Props> & React.RefAttributes<ScrollViewRef>
@@ -95,7 +112,9 @@ export const ScrollView: React.ForwardRefExoticComponent<
     // right-to-left. Saying so before the flip also keeps `alignItems`, which is
     // vertical here, from being flipped.
     const resolvedContentStyle = resolveStyle(
-      isRTLHorizontal ? [contentContainerStyle, { flexDirection: "row" }] : contentContainerStyle,
+      isRTLHorizontal
+        ? [alignToStart(contentContainerStyle), contentContainerStyle, { flexDirection: "row" }]
+        : contentContainerStyle,
       effectiveDirection
     );
 
