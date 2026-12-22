@@ -129,12 +129,19 @@ export function buildEntries(base: TranslationMap, locale: string): Entry[] {
   return entries;
 }
 
+/** Braces that aren't part of a `{{placeholder}}`. */
+const hasStrayBraces = (text: string) => /[{}]/.test(text.replace(/\{\{\w+\}\}/g, ""));
+const isQuoted = (text: string) => /^\s*"[^]*"\s*$/.test(text);
+
 /**
- * True when `value` can be shown in place of the entry's source text.
+ * True when `value` can be shown in place of the entry's source text. Braces and
+ * quotes the source doesn't have are the model's JSON, leaking into the string.
  * @internal
  */
 export function isValidTranslation(value: unknown, entry: Entry): value is string {
   if (typeof value !== "string" || value.trim() === "") return false;
+  if (hasStrayBraces(value) && !hasStrayBraces(entry.text)) return false;
+  if (isQuoted(value) && !isQuoted(entry.text)) return false;
   const found = placeholdersOf(value);
   return (
     found.every((name) => entry.allowed.includes(name)) &&

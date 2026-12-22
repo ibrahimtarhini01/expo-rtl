@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translating, ready, error or unavailable, with progress and retry, and
   `useExpoAITranslationModel()` is there for your own download button.
   `expo-ai` (`>=0.3`) is an optional peer dependency. Checked by hand with
-  expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra (Gemini Nano). Not run on
-  iOS yet, and the model download and the status hook have only been tested
-  against a mock.
+  expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra (Gemini Nano) and on the
+  iOS 27 Simulator (Apple's model), not yet on an iPhone. The model download
+  and the status hook have only been tested against a mock.
 - Jest test suite covering style flipping, i18n helpers and component
   behavior, including the TextInput `writingDirection` and Uniwind
   `className`-stripping rules.

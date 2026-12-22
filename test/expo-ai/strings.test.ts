@@ -164,6 +164,26 @@ describe("chunkEntries", () => {
   });
 });
 
+describe("isValidTranslation with the model's JSON in the string", () => {
+  const [entry] = buildEntries({ a: "Thanks {{name}}!" }, "ja");
+
+  it.each([
+    "{{name}}さん、ありがとう！」} 会社名: 食料品配達アプリ",
+    "{{name}}さん、ありがとう！} } }",
+    '"{{name}}さん、ありがとう！"',
+  ])("rejects %s", (value) => {
+    expect(isValidTranslation(value, entry)).toBe(false);
+  });
+
+  it("allows quotes inside the text, and what the source has itself", () => {
+    expect(isValidTranslation('「ありがとう」 "{{name}}" さん', entry)).toBe(true);
+    const [braces] = buildEntries({ a: 'Type "{code}"' }, "fr");
+    expect(isValidTranslation('Tapez "{code}"', braces)).toBe(true);
+    const [quoted] = buildEntries({ a: '"Best app ever"' }, "fr");
+    expect(isValidTranslation('"La meilleure appli"', quoted)).toBe(true);
+  });
+});
+
 describe("isMostlyCopied", () => {
   const entries = buildEntries(
     { title: "Fresh Basket", total: "Total: {{amount}}", empty: "Your cart is empty", out: "Log out" },

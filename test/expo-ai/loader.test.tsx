@@ -211,6 +211,33 @@ describe("translating", () => {
     expect(properties.s2.description).toContain('Plural form "zero"');
   });
 
+  it("asks once more for a string that came back broken", async () => {
+    generate.mockImplementationOnce(async (input: string) => ({
+      value: Object.fromEntries(
+        Object.entries(payload(input)).map(([k, v]) => [k, v === "Hi {{name}}" ? "Salut {{name}!" : prefix(v)])
+      ),
+    }));
+    await expect(loaderWith()("fr")).resolves.toEqual(french);
+    expect(generate.mock.calls.map(sent)).toEqual([["Home", "Hi {{name}}", "Save"], ["Hi {{name}}"]]);
+  });
+
+  it("gives up on a string that is broken twice", async () => {
+    translateWith((text) => (text === "Save" ? "Enregistrer」} {" : prefix(text)));
+    await expect(loaderWith()("fr")).resolves.toEqual({ home: french.home });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps the reply on iOS only", async () => {
+    await loaderWith()("fr");
+    expect(generate.mock.calls[0][1].maximumOutputTokens).toBe(200);
+    for (const os of ["android", "web"] as const) {
+      jest.replaceProperty(Platform, "OS", os as typeof Platform.OS);
+      generate.mockClear();
+      await loaderWith({ androidLocales: ["fr"], cache: false })("fr");
+      expect(generate.mock.calls[0][1]).not.toHaveProperty("maximumOutputTokens");
+    }
+  });
+
   it("splits requests by chunkSize and reports progress", async () => {
     const onProgress = jest.fn();
     await loaderWith({ chunkSize: 2, onProgress })("fr");

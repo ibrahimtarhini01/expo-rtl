@@ -393,7 +393,7 @@ formatDate(new Date(), { weekday: "long", month: "long", day: "numeric" });
 
 `expo-rtl/expo-ai` translates your app into other languages on the phone itself, using the system language model through [`expo-ai`](https://www.npmjs.com/package/expo-ai) (Gemini Nano on Android, Apple's model on iOS). You write one language file, there is no server and no API key.
 
-It is opt-in and experimental: `expo-ai` is pre-1.0, needs a development build (in Expo Go no AI languages are offered) and a device that has a system model. It has been tested with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra. It has not been run on iOS yet, and the model download and `useExpoAITranslationStatus` have only been tested against a mock.
+It is opt-in and experimental: `expo-ai` is pre-1.0, needs a development build (in Expo Go no AI languages are offered) and a device that has a system model. It has been tested with expo-ai 0.4.0 on Expo SDK 59 on a Galaxy S26 Ultra and on the iOS 27 Simulator (not yet on an iPhone). The model download and `useExpoAITranslationStatus` have only been tested against a mock.
 
 ### Usage
 
@@ -460,7 +460,7 @@ Pass the loader to `loadTranslations` itself. Wrapped in another function, it st
 ### What happens when a language is picked
 
 1. On Android, if Gemini Nano isn't on the phone yet, it is downloaded first. That is why AI languages are offered before the model is there (turn this off with `autoDownload: false`). On iOS an app can't start the download, so AI languages stay hidden until Apple's model is ready.
-2. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. If the model mostly copies a batch instead of translating it, the batch is sent again in smaller parts. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
+2. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}`, or has leftovers of the model's JSON in it, is thrown away and asked for once more. If it is still wrong, that key shows in `fallbackLocale`. If the model mostly copies a batch instead of translating it, the batch is sent again in smaller parts. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
 3. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
 4. If this device can't translate into the language, or the download or the translation fails, the fallback language shows. Picking the language again, or calling `retry()`, tries again.
 
@@ -569,6 +569,7 @@ function MoreLanguages() {
 ### Known limits
 
 - **Bundle Arabic and Hebrew yourself.** Apple's on-device model does not support Arabic, Hebrew, Persian, Urdu, Russian or Hindi (checked on macOS 27). Ship reviewed files for those and list them in `bundledLocales`. Nobody reviews what the model writes, so do the same for any language where the wording matters.
+- **The model makes mistakes.** Expect a few odd or wrong words per language, especially for one-word labels, and now and then a string left in English.
 - **Android can't say which languages its model knows.** You choose them in `androidLocales`. Try each one on a device before you list it.
 - **The language list doesn't watch the model on its own.** `useExpoAITranslationLocales` checks when it mounts, and again when the app sees the model become available. A download in the app is noticed by itself. A model that arrives another way (Apple Intelligence turned on in Settings) is noticed while `useExpoAITranslationStatus` or `useExpoAITranslationModel` is mounted; without them, the list updates the next time the component mounts.
 - **A partly translated language counts as finished.** Strings the model couldn't translate show in `fallbackLocale` and are not asked for again until `baseTranslations` changes. Only a language with no usable strings at all is retried.

@@ -50,6 +50,10 @@ function buildInstructions(locale: string, options: ExpoAITranslationOptions): s
     "Copy placeholders such as {{name}} or {{count}} exactly as written. Never translate, rename or add them.",
     "Keep line breaks, emoji and brand names. Keep labels and buttons short.",
   ];
+  // Apple's model ends Japanese strings with 」 and then writes on inside the string.
+  if (Platform.OS !== "android") {
+    lines.push('Close every value with a plain double quote ("), whatever quotation marks the language uses.');
+  }
   if (options.context) lines.push(`About the app: ${options.context}`);
   return lines.join("\n");
 }
@@ -76,12 +80,24 @@ function buildPrompt(input: Record<string, string>, locale: string, baseLocale: 
   return `Translate every value of this JSON object from ${languageName(baseLocale)} into ${languageName(locale)}:\n${json}`;
 }
 
+/**
+ * The most a reply may take on iOS, in tokens. Apple's model sometimes doesn't
+ * stop, and holds up every later request until the deadline. A reply needs less
+ * than half a token per character of its input. One that is cut off is either
+ * missing strings (ERR_RESPONSE_INVALID) or has one that fails validation.
+ * Browsers reject the option, and Android was tested without it.
+ */
+function outputLimit(input: Record<string, string>): { maximumOutputTokens?: number } {
+  return Platform.OS === "ios" ? { maximumOutputTokens: Math.max(200, JSON.stringify(input).length) } : {};
+}
+
 type Generate = (
   input: string,
   options: {
     instructions: string;
     schema: unknown;
     timeoutMs: number;
+    maximumOutputTokens?: number;
     outputLanguage?: string;
   }
 ) => Promise<{ value: unknown }>;
@@ -108,6 +124,7 @@ async function requestChunk(
   const result = await enqueue(() =>
     generate(buildPrompt(input, locale, options.baseLocale), {
       ...languageRequirements(locale),
+      ...outputLimit(input),
       instructions: buildInstructions(locale, options),
       schema: {
         type: "object",
@@ -249,11 +266,12 @@ export function createExpoAITranslationLoader(
     // From en into en-GB, most strings are right as they are.
     const sameLanguage = languageOf(locale) === languageOf(baseLocale);
 
-    const translateChunk = async (chunk: Entry[], backgroundRetries = 0): Promise<void> => {
+    /** `again` is set when `chunk` holds strings whose first translation was rejected. */
+    const translateChunk = async (chunk: Entry[], again = false, backgroundRetries = 0): Promise<void> => {
       const inHalves = async () => {
         const middle = Math.ceil(chunk.length / 2);
-        await translateChunk(chunk.slice(0, middle));
-        await translateChunk(chunk.slice(middle));
+        await translateChunk(chunk.slice(0, middle), again);
+        await translateChunk(chunk.slice(middle), again);
       };
 
       let values: unknown[];
@@ -263,7 +281,7 @@ export function createExpoAITranslationLoader(
         const code = errorCode(error);
         if (code === "ERR_APP_BACKGROUND" && backgroundRetries < MAX_BACKGROUND_RETRIES) {
           await waitForForeground();
-          return translateChunk(chunk, backgroundRetries + 1);
+          return translateChunk(chunk, again, backgroundRetries + 1);
         }
         const aboutTheStrings = await isAboutTheStrings(code);
         if (chunk.length > 1 && (aboutTheStrings || code === "ERR_TIMEOUT")) {
@@ -281,13 +299,18 @@ export function createExpoAITranslationLoader(
       const copied = !sameLanguage && isMostlyCopied(chunk, values);
       if (copied && chunk.length > 1) return inHalves();
 
+      const rejected: Entry[] = [];
       chunk.forEach((entry, i) => {
         const value = values[i];
         if (!copied && isValidTranslation(value, entry)) strings[entry.id] = value;
-        else dropped.add(entry.id);
+        else rejected.push(entry);
       });
+      // A broken placeholder is often right the second time.
+      const askAgain = rejected.length > 0 && !copied && !again;
+      if (!askAgain) rejected.forEach((entry) => dropped.add(entry.id));
       await save(false);
       reportProgress();
+      if (askAgain) await translateChunk(rejected, true);
     };
 
     const remaining = translatable.filter((e) => !(e.id in strings) && !dropped.has(e.id));
