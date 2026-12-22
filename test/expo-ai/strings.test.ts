@@ -3,6 +3,7 @@ import {
   buildMap,
   chunkEntries,
   hashTranslations,
+  isMostlyCopied,
   isValidTranslation,
   type Entry,
 } from "../../src/expo-ai/strings";
@@ -160,6 +161,26 @@ describe("chunkEntries", () => {
 
   it("returns no chunks for no entries", () => {
     expect(chunkEntries([], 30, 1000)).toEqual([]);
+  });
+});
+
+describe("isMostlyCopied", () => {
+  const entries = buildEntries(
+    { title: "Fresh Basket", total: "Total: {{amount}}", empty: "Your cart is empty", out: "Log out" },
+    "fr"
+  );
+
+  it("is true when most phrases came back unchanged", () => {
+    expect(isMostlyCopied(entries, ["Fresh Basket", "Total : {{amount}}", "Your cart is empty", "Déconnexion"])).toBe(true);
+  });
+
+  it("allows a name that stays the same", () => {
+    expect(isMostlyCopied(entries, ["Fresh Basket", "Total: {{amount}}", "Votre panier est vide", "Déconnexion"])).toBe(false);
+  });
+
+  it("ignores single words, which can be the same in both languages", () => {
+    const words = buildEntries({ menu: "Menu", total: "Total: {{amount}}" }, "fr");
+    expect(isMostlyCopied(words, ["Menu", "Total: {{amount}}"])).toBe(false);
   });
 });
 

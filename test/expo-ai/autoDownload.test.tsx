@@ -114,7 +114,7 @@ beforeEach(() => {
         : { status: modelStatus, progress: null }
     );
   generate.mockReset().mockImplementation(async (input: string) => ({
-    value: Object.fromEntries(Object.entries(JSON.parse(input)).map(([k, v]) => [k, `~${v}`])),
+    value: Object.fromEntries(Object.entries(JSON.parse(input.slice(input.indexOf("{")))).map(([k, v]) => [k, `~${v}`])),
   }));
   downloads = [];
   prepare.mockReset().mockImplementation(

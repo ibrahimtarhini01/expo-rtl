@@ -21,9 +21,12 @@ import {
   buildMap,
   chunkEntries,
   hashTranslations,
+  isMostlyCopied,
   isValidTranslation,
   type Entry,
 } from "./strings";
+
+const languageOf = (locale: string) => locale.toLowerCase().split(/[-_]/)[0];
 
 const DEFAULT_CHUNK_SIZE = 30;
 const DEFAULT_CHUNK_CHARS = 2000;
@@ -51,6 +54,28 @@ function buildInstructions(locale: string, options: ExpoAITranslationOptions): s
   return lines.join("\n");
 }
 
+/**
+ * The names the strings of one request go by. Padded to the same length: on iOS
+ * expo-ai sorts a schema's properties by name, and `s10` sorts before `s2`. The
+ * model would then be asked for the strings in another order than it reads them,
+ * and write some under the wrong name.
+ */
+function chunkKeys(chunk: Entry[]): string[] {
+  const width = String(chunk.length - 1).length;
+  return chunk.map((_, i) => `s${String(i).padStart(width, "0")}`);
+}
+
+/**
+ * Apple's model has to be told the task here too. Given only the JSON object, it
+ * copies the object back in the base language, whatever the instructions say.
+ * Gemini Nano translates the bare object, so its request stays as it was tested.
+ */
+function buildPrompt(input: Record<string, string>, locale: string, baseLocale: string): string {
+  const json = JSON.stringify(input);
+  if (Platform.OS === "android") return json;
+  return `Translate every value of this JSON object from ${languageName(baseLocale)} into ${languageName(locale)}:\n${json}`;
+}
+
 type Generate = (
   input: string,
   options: {
@@ -65,34 +90,36 @@ async function requestChunk(
   chunk: Entry[],
   locale: string,
   options: ExpoAITranslationOptions
-): Promise<Record<string, unknown>> {
+): Promise<unknown[]> {
   const ai = getExpoAI();
   if (!ai) throw new Error("[expo-rtl] expo-ai is not installed.");
 
+  const keys = chunkKeys(chunk);
   const input: Record<string, string> = {};
   const properties: Record<string, { type: "string"; description?: string }> = {};
   chunk.forEach((entry, i) => {
-    input[`s${i}`] = entry.text;
-    properties[`s${i}`] = entry.description
+    input[keys[i]] = entry.text;
+    properties[keys[i]] = entry.description
       ? { type: "string", description: entry.description }
       : { type: "string" };
   });
 
   const generate = ai.generateAsync as unknown as Generate;
   const result = await enqueue(() =>
-    generate(JSON.stringify(input), {
+    generate(buildPrompt(input, locale, options.baseLocale), {
       ...languageRequirements(locale),
       instructions: buildInstructions(locale, options),
       schema: {
         type: "object",
         properties,
-        required: Object.keys(properties),
+        required: keys,
         additionalProperties: false,
       },
       timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     })
   );
-  return result.value as Record<string, unknown>;
+  const values = result.value as Record<string, unknown>;
+  return keys.map((key) => values[key]);
 }
 
 /**
@@ -219,8 +246,17 @@ export function createExpoAITranslationLoader(
       }
     };
 
+    // From en into en-GB, most strings are right as they are.
+    const sameLanguage = languageOf(locale) === languageOf(baseLocale);
+
     const translateChunk = async (chunk: Entry[], backgroundRetries = 0): Promise<void> => {
-      let values: Record<string, unknown>;
+      const inHalves = async () => {
+        const middle = Math.ceil(chunk.length / 2);
+        await translateChunk(chunk.slice(0, middle));
+        await translateChunk(chunk.slice(middle));
+      };
+
+      let values: unknown[];
       try {
         values = await requestChunk(chunk, locale, options);
       } catch (error) {
@@ -231,10 +267,7 @@ export function createExpoAITranslationLoader(
         }
         const aboutTheStrings = await isAboutTheStrings(code);
         if (chunk.length > 1 && (aboutTheStrings || code === "ERR_TIMEOUT")) {
-          const middle = Math.ceil(chunk.length / 2);
-          await translateChunk(chunk.slice(0, middle));
-          await translateChunk(chunk.slice(middle));
-          return;
+          return inHalves();
         }
         if (!aboutTheStrings) throw error;
         dropped.add(chunk[0].id);
@@ -243,9 +276,14 @@ export function createExpoAITranslationLoader(
         return;
       }
 
+      // The model copied its input instead of translating it. Don't save that as
+      // a translation: ask for fewer strings, and give up on those still copied.
+      const copied = !sameLanguage && isMostlyCopied(chunk, values);
+      if (copied && chunk.length > 1) return inHalves();
+
       chunk.forEach((entry, i) => {
-        const value = values[`s${i}`];
-        if (isValidTranslation(value, entry)) strings[entry.id] = value;
+        const value = values[i];
+        if (!copied && isValidTranslation(value, entry)) strings[entry.id] = value;
         else dropped.add(entry.id);
       });
       await save(false);

@@ -50,7 +50,7 @@ async function offered(opts: ExpoAITranslationOptions = options) {
 beforeEach(() => {
   store.clear();
   getAvailability.mockReset().mockResolvedValue(available);
-  generate.mockReset().mockImplementation(async (input: string) => ({ value: JSON.parse(input) }));
+  generate.mockReset().mockImplementation(async (input: string) => ({ value: JSON.parse(input.slice(input.indexOf("{"))) }));
 });
 
 describe("on iOS", () => {
@@ -153,7 +153,7 @@ describe("cached translations", () => {
 
   it("doesn't count a half-finished translation", async () => {
     generate
-      .mockImplementationOnce(async (input: string) => ({ value: JSON.parse(input) }))
+      .mockImplementationOnce(async (input: string) => ({ value: JSON.parse(input.slice(input.indexOf("{"))) }))
       .mockRejectedValue(Object.assign(new Error("busy"), { code: "ERR_RATE_LIMITED" }));
     await expect(createExpoAITranslationLoader({ ...options, chunkSize: 1 })("fr")).rejects.toThrow("busy");
     expect(store.size).toBe(1);

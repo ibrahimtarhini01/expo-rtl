@@ -449,7 +449,7 @@ Pass the loader to `loadTranslations` itself. Wrapped in another function, it st
 ### What happens when a language is picked
 
 1. On Android, if Gemini Nano isn't on the phone yet, it is downloaded first. That is why AI languages are offered before the model is there (turn this off with `autoDownload: false`). On iOS an app can't start the download, so AI languages stay hidden until Apple's model is ready.
-2. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
+2. The strings of `baseTranslations` are sent to the model in batches. A translation that lost or invented a `{{placeholder}}` is thrown away, and that key shows in `fallbackLocale`. If the model mostly copies a batch instead of translating it, the batch is sent again in smaller parts. A language with more plural forms than your base file (`_few`, `_many`, …) gets those forms translated from your `_other` text.
 3. The result is saved to AsyncStorage (if installed), so the next launch needs no model. An interrupted job resumes where it stopped. Changing `baseTranslations` translates again.
 4. If this device can't translate into the language, or the download or the translation fails, the fallback language shows. Picking the language again, or calling `retry()`, tries again.
 

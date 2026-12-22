@@ -46,15 +46,17 @@ const available = {
   capabilities: { contextTokens: 8192 },
 };
 
+/** The JSON object in a prompt. Except on Android, a line that states the task comes first. */
+const payload = (input: string) => JSON.parse(input.slice(input.indexOf("{"))) as Record<string, string>;
 /** The strings sent in one `generateAsync` call. */
-const sent = (call: unknown[]) => Object.values(JSON.parse(call[0] as string)) as string[];
+const sent = (call: unknown[]) => Object.values(payload(call[0] as string));
 const allSent = () => generate.mock.calls.flatMap(sent);
 
 /** A model that "translates" by prefixing each string. */
 function translateWith(fn: (text: string) => string) {
   generate.mockImplementation(async (input: string) => ({
     value: Object.fromEntries(
-      Object.entries(JSON.parse(input)).map(([key, text]) => [key, fn(text as string)])
+      Object.entries(payload(input)).map(([key, text]) => [key, fn(text)])
     ),
   }));
 }
@@ -65,7 +67,7 @@ const modelError = (code: string) => Object.assign(new Error(code), { code });
 /** Fails every request that contains `text` with `code`; translates the others. */
 function failOn(text: string, code: string) {
   generate.mockImplementation(async (input: string) => {
-    const chunk = JSON.parse(input) as Record<string, string>;
+    const chunk = payload(input);
     if (Object.values(chunk).includes(text)) throw modelError(code);
     return {
       value: Object.fromEntries(Object.entries(chunk).map(([k, v]) => [k, prefix(v)])),
@@ -122,7 +124,7 @@ describe("translating", () => {
   it("asks for a closed schema with exactly the keys of the chunk", async () => {
     await loaderWith()("fr");
     const [input, { schema }] = generate.mock.calls[0];
-    const keys = Object.keys(JSON.parse(input));
+    const keys = Object.keys(payload(input));
     expect(keys).toEqual(["s0", "s1", "s2"]);
     expect(schema).toEqual({
       type: "object",
@@ -130,6 +132,32 @@ describe("translating", () => {
       required: keys,
       additionalProperties: false,
     });
+  });
+
+  it("names the strings so that sorting the names keeps their order", async () => {
+    // expo-ai sorts a schema's properties by name on iOS
+    const baseTranslations = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`key${i}`, `Text ${i}`]));
+    const map = await loaderWith({ baseTranslations })("fr");
+    const [input, { schema }] = generate.mock.calls[0];
+    const keys = Object.keys(payload(input));
+    expect([...keys].sort()).toEqual(keys);
+    expect(keys).toEqual(expect.arrayContaining(["s00", "s09", "s11"]));
+    expect(schema.required).toEqual(keys);
+    expect(map.key2).toBe("FR Text 2");
+    expect(map.key10).toBe("FR Text 10");
+  });
+
+  it("states the task in the prompt on iOS, where the model copies a bare object back", async () => {
+    await loaderWith()("fr");
+    const [task, json] = generate.mock.calls[0][0].split("\n");
+    expect(task).toBe("Translate every value of this JSON object from English into French:");
+    expect(Object.values(JSON.parse(json))).toEqual(["Home", "Hi {{name}}", "Save"]);
+  });
+
+  it("sends Gemini Nano the bare object", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    await loaderWith({ androidLocales: ["fr"] })("fr");
+    expect(Object.values(JSON.parse(generate.mock.calls[0][0]))).toEqual(["Home", "Hi {{name}}", "Save"]);
   });
 
   it("names the output language on iOS, in the check and in the request", async () => {
@@ -283,6 +311,41 @@ describe("failed requests", () => {
     }
   );
 
+  describe("when the model copies its input", () => {
+    const phrases = { empty: "Your cart is empty", out: "Log out", name: "Fresh Basket" };
+
+    it("asks again for fewer strings", async () => {
+      generate.mockImplementationOnce(async (input: string) => ({ value: payload(input) }));
+      await expect(loaderWith({ baseTranslations: phrases })("fr")).resolves.toEqual({
+        empty: "FR Your cart is empty", out: "FR Log out", name: "FR Fresh Basket",
+      });
+      expect(generate.mock.calls.map((call) => sent(call).length)).toEqual([3, 2, 1]);
+    });
+
+    it("keeps a few unchanged strings, such as names", async () => {
+      translateWith((text) => (text === "Fresh Basket" ? text : prefix(text)));
+      const map = await loaderWith({ baseTranslations: phrases })("fr");
+      expect(map.name).toBe("Fresh Basket");
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails, and saves nothing as translated, when it only ever copies", async () => {
+      translateWith((text) => text);
+      const load = loaderWith({ baseTranslations: phrases });
+      await expect(load("fr")).rejects.toThrow("couldn't translate any string");
+
+      translateWith(prefix);
+      await expect(load("fr")).resolves.toHaveProperty("out", "FR Log out");
+    });
+
+    it("accepts copies between variants of one language", async () => {
+      translateWith((text) => text);
+      const load = loaderWith({ baseTranslations: phrases, locales: ["en-GB"] });
+      await expect(load("en-GB")).resolves.toEqual(phrases);
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("doesn't record a language as translated when no string came back usable", async () => {
     translateWith(() => "");
     const load = loaderWith();
@@ -353,7 +416,7 @@ describe("jobs and cache", () => {
       most = Math.max(most, ++active);
       await new Promise((resolve) => setTimeout(resolve, 5));
       active--;
-      return { value: JSON.parse(input) };
+      return { value: payload(input) };
     });
     const load = loaderWith({ chunkSize: 1 });
     await Promise.all([load("fr"), load("de")]);

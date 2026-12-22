@@ -143,6 +143,24 @@ export function isValidTranslation(value: unknown, entry: Entry): value is strin
 }
 
 /**
+ * True when the model returned most of a request's phrases unchanged. Only texts
+ * of two words or more count, placeholders aside: "Total" or "Menu" is often the
+ * same word in the other language. A few unchanged ones are fine too, such as names.
+ * @internal
+ */
+export function isMostlyCopied(entries: Entry[], values: unknown[]): boolean {
+  let phrases = 0;
+  let copied = 0;
+  entries.forEach((entry, i) => {
+    const words = entry.text.replace(/\{\{\w+\}\}/g, " ").trim().split(/\s+/);
+    if (words.length < 2) return;
+    phrases++;
+    if (values[i] === entry.text) copied++;
+  });
+  return copied > phrases / 2;
+}
+
+/**
  * Rebuilds a nested translation map from translated strings (keyed by entry id).
  * Entries without a translation are left out, so `t()` falls back to the base
  * language. Blank source strings need no translation and are copied.

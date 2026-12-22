@@ -13,7 +13,7 @@ export interface CacheRecord {
 }
 
 // Bump when the prompt or the record shape changes, so old translations are redone.
-const VERSION = "v2";
+const VERSION = "v3";
 
 /** @internal */
 export function cacheKey(locale: string, baseHash: string): string {
