@@ -194,7 +194,18 @@ When direction is RTL, these style properties are automatically transformed:
 | **Transforms** | `translateX` and `scaleX` are negated (supports `Animated.Value`) |
 | **Text defaults** | Text and TextInput get direction-aware `textAlign` and `writingDirection` automatically |
 
-> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, which expo-rtl does not use. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
+> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, not the direction expo-rtl gives a component. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
+
+### Arabic and Hebrew phones (native RTL, Expo SDK 58+)
+
+Since Expo SDK 58, React Native itself lays the app out RTL when the phone's language is RTL (`I18nManager.isRTL` is `true`). expo-rtl detects this and lets React Native do the mirroring instead of flipping styles a second time. Components whose direction is different, such as an English UI on an Arabic phone or a `dir="ltr"` section, get React Native's `direction` style. There is nothing to configure, and switching language still needs no restart.
+
+Good to know:
+
+- Plain `react-native` components outside any expo-rtl component follow the phone's language, not your app's. To keep native RTL off entirely, set `supportsRTL: false` in the [`expo-localization` config plugin](https://docs.expo.dev/guides/localization/).
+- `alignSelf` on a component whose `dir` differs from its parent's follows the parent's direction, as in CSS.
+- `createRTLComponent` needs the wrapped component to apply its `style` prop. If it doesn't, pass `appliesStyle: false`.
+- `flipStyle()` always flips. In your own components use `resolveStyle(style, direction)`, which handles native RTL.
 
 ## RTLProvider
 
@@ -723,6 +734,7 @@ import { MyCustomView } from "./MyCustomView";
 export const RTLCustomView = createRTLComponent(MyCustomView, {
   additionalStyleProps: ["contentContainerStyle"], // optional
   isTextLike: true, // optional — adds writingDirection + default textAlign
+  appliesStyle: false, // optional — only if MyCustomView ignores its style prop
 });
 ```
 

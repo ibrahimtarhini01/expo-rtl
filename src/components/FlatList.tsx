@@ -3,10 +3,9 @@ import {
   FlatList as RNFlatList,
   type FlatListProps,
 } from "react-native";
-import { DirectionProvider } from "../context/DirectionContext";
-import { useRTLDirection } from "../hooks/useRTLDirection";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
 import { getEffectiveInverted } from "../utils/getEffectiveInverted";
-import { resolveStyle } from "../transform/resolveStyle";
+import { resolveComponentStyle, resolveInnerStyle } from "../transform/resolveStyle";
 import type { DirectionProp } from "../types";
 
 type Props<T> = FlatListProps<T> & { dir?: DirectionProp; noFlip?: boolean; className?: string };
@@ -24,15 +23,16 @@ function FlatListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNFlatList<T>
     ...rest
   } = props as any;
 
-  const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
-  const isRTLHorizontal = horizontal && shouldFlip;
+  const { direction, effectiveDirection, layout } = useRTLDirection(dir, noFlip, !!horizontal);
 
-  // For RTL horizontal, toggle the inverted prop to reverse scroll direction
-  const effectiveInverted = getEffectiveInverted(inverted, isRTLHorizontal);
+  // Horizontal against the direction React Native lays the list out in (RTL, or LTR in
+  // native RTL): toggle the inverted prop to reverse scroll direction
+  const isReversed = !!horizontal && effectiveDirection !== (layout?.own ?? "ltr");
+  const effectiveInverted = getEffectiveInverted(inverted, isReversed);
 
-  const resolvedStyle = resolveStyle(style, effectiveDirection);
-  const resolvedContentStyle = resolveStyle(contentContainerStyle, effectiveDirection);
-  const resolvedColumnStyle = resolveStyle(columnWrapperStyle, effectiveDirection);
+  const resolvedStyle = resolveComponentStyle(style, effectiveDirection, layout);
+  const resolvedContentStyle = resolveInnerStyle(contentContainerStyle, effectiveDirection, layout);
+  const resolvedColumnStyle = resolveInnerStyle(columnWrapperStyle, effectiveDirection, layout);
 
   const element = React.createElement(RNFlatList, {
     ...rest,
@@ -44,14 +44,7 @@ function FlatListInner<T>(props: Props<T>, forwardedRef: React.Ref<RNFlatList<T>
     ref: forwardedRef,
   });
 
-  if (dir) {
-    return React.createElement(DirectionProvider, {
-      dir: direction,
-      children: element,
-    });
-  }
-
-  return element;
+  return provideDirection(element, dir, direction, layout);
 }
 
 export const FlatList = React.forwardRef(FlatListInner) as <T>(

@@ -7,6 +7,14 @@ const UNSET = Symbol("DirectionContext not provided");
 
 const DirectionContext = createContext<Direction | typeof UNSET>(UNSET);
 
+/**
+ * The direction the nearest expo-rtl component lays its children out in. Only
+ * provided when React Native itself is in RTL mode; null until the first
+ * component. See `transform/nativeLayout.ts`.
+ * @internal
+ */
+export const NativeLayoutContext = createContext<Direction | null>(null);
+
 export interface DirectionProviderProps {
   /** Explicit direction. Takes precedence over `lang`. */
   dir?: DirectionProp;

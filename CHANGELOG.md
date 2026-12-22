@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Layout was mirrored twice, so Arabic showed left to right and English right to
+  left, when React Native itself was in RTL mode (`I18nManager.isRTL`). Expo SDK
+  58+ turns that on by default on phones set to an RTL language. expo-rtl now
+  lets React Native mirror the layout there, and sets the `direction` style on
+  components whose direction differs. Nothing changes when React Native lays
+  out LTR. `resolveStyle()` does the same; `flipStyle()` still always flips.
+  Checked on an iOS simulator and a Galaxy S26 Ultra (React Native 0.89).
 - `t()` picked the wrong plural form on Hermes, which has no
   `Intl.PluralRules`: every count except 1 got `_other`, so `_zero`, `_two`,
   `_few` and `_many` were never used (Arabic 5 showed the `_other` text), and

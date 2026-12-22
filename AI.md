@@ -45,7 +45,8 @@ expo-rtl/src/
 ├── transform/
 │   ├── propertyMap.ts          # Static tables: PROPERTY_SWAP, VALUE_FLIP, CROSS_AXIS_FLIP, NEGATE_TRANSFORMS
 │   ├── flipStyle.ts            # Transforms a style object for RTL using the maps
-│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR)
+│   ├── nativeLayout.ts         # Native RTL (I18nManager.isRTL): sets `direction` instead of flipping
+│   └── resolveStyle.ts         # Flatten + flip (no-op for LTR), or nativeLayout in native RTL
 ├── hooks/
 │   ├── useRTL.ts               # Main hook: direction, locale, t(), setLocale, formatNumber, formatDate, status
 │   ├── useIsRTL.ts             # Shorthand: useDirection() === "rtl"
@@ -93,6 +94,16 @@ expo-rtl/src/
 - Direction changes are instant (React re-render, no app restart)
 - The `dir` prop on any component creates a nested `DirectionProvider`
 
+### Native RTL: React Native mirrors, expo-rtl sets `direction`
+
+Everything about flipping below describes phones where React Native lays out LTR. When `I18nManager.isRTL` is true (default on RTL phones from Expo SDK 58), React Native mirrors every style itself, and flipping again would undo it. There, `useRTLDirection()` returns a non-null `layout: { own, parent }` and `transform/nativeLayout.ts` replaces `flipStyle`:
+- Styles are left alone, except what React Native never mirrors: transforms, and `textAlign` on TextInput.
+- The outermost component, and any whose direction differs from the one its parent is laid out in, gets the `direction` style. `NativeLayoutContext` tracks that direction; `provideDirection()` always provides it in native RTL so a language switch doesn't remount children.
+- On such a component, Yoga resolves absolute offsets and `auto` margins with the parent's direction (so they are swapped), plain margins with its own (left alone), and relative offsets depending on the parent's `flexDirection` (so they become a `translateX`). These rules were found by comparing layouts in React Native's own Yoga; re-check them there before changing `placeInParent`.
+- On iOS, `borderLeftWidth`/`borderRightWidth` become `borderStartWidth`/`borderEndWidth` in RTL: React Native reserves their space on the mirrored side but draws them on the original one.
+- Horizontal FlatList/SectionList/VirtualizedList always stay in native RTL, because their JavaScript reads `I18nManager.isRTL`. In LTR they are mirrored by hand and `inverted`.
+- Components that ignore `style` (TouchableWithoutFeedback) pass `appliesStyle: false`, so their children set the direction.
+
 ### createRTLComponent is the central factory
 
 Most components are one-liners: `createRTLComponent(RNView)`. The factory:
@@ -132,7 +143,7 @@ Every component file annotates its export with an explicit type: `RTLComponent<X
 
 Results are cached in a `WeakMap` keyed by the input style object.
 
-**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, which is always LTR in expo-rtl (since we don't use I18nManager). So these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
+**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, not on expo-rtl's direction. So when React Native lays out LTR, these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
 
 ### Text and TextInput get default textAlign
 
@@ -304,7 +315,7 @@ Physical:
 - `borderBottomLeftRadius` ↔ `borderBottomRightRadius`
 - `left` ↔ `right`
 
-Logical (swapped because I18nManager is always LTR):
+Logical (swapped because React Native resolves them as LTR; not in native RTL):
 - `marginStart` ↔ `marginEnd`
 - `paddingStart` ↔ `paddingEnd`
 - `borderStartWidth` ↔ `borderEndWidth`
@@ -349,7 +360,7 @@ Logical (swapped because I18nManager is always LTR):
 
 10. **Optional dependencies use try/catch require()**: `expo-localization`, `@react-native-async-storage/async-storage`, `react-native-safe-area-context` and `expo-ai` are loaded via `try { require(...) } catch { ... }`. This is the standard React Native pattern for optional deps. A top-level `import` of one (even through a re-exported component) makes it required for every app that imports `expo-rtl`; `test/components/safeAreaViewFallback.test.tsx` pins this for safe-area-context. Metro only tolerates a missing module inside `try` when `transformer.allowOptionalDependencies` is on: Expo's Metro config enables it, bare React Native's default config does not.
 
-11. **Logical properties are swapped in RTL**: Unlike the common approach of leaving `marginStart`/`marginEnd` untouched, expo-rtl swaps them because `I18nManager` is always LTR. This is essential for NativeWind compatibility.
+11. **Logical properties are swapped in RTL**: Unlike the common approach of leaving `marginStart`/`marginEnd` untouched, expo-rtl swaps them when React Native lays out LTR, because it would resolve them as LTR. This is essential for NativeWind compatibility.
 
 12. **Default textAlign injection**: Text and TextInput components get a default `textAlign` based on direction when none is explicitly set. This ensures correct alignment when using NativeWind `className` without explicit text alignment classes.
 
@@ -360,7 +371,7 @@ Logical (swapped because I18nManager is always LTR):
 - `test/transform/`: `flipStyle` (every swap, value flip, cross-axis rule, transform negation, purity and caching) and `resolveStyle`; also checks that the `propertyMap` tables are symmetric
 - `test/i18n/`: `translate` (fallback chain, nested keys, plural categories with and without `Intl.PluralRules`), `interpolate`, `buildFallbackChain`, `directionForLocale`, formatting, `getEffectiveInverted`, and `RTLProvider`'s loading state when the locale changes mid-load (`loadingState.test.tsx`)
 - `test/expo-ai/`: the loader (batching, retries, cache, queue), string handling (plurals, placeholder validation), language names, `useExpoAITranslationLocales`, `useExpoAITranslationModel` (stall, retry, picker refresh), auto-download and `useExpoAITranslationStatus` (pick vs launch, failed and stalled downloads, backgrounding), and the entry point without `expo-ai` installed. `expo-ai` is mocked; no test talks to a real model
-- `test/components/`: rendered behavior. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
+- `test/components/`: rendered behavior. `nativeRTL.test.tsx` covers phones where React Native itself lays out RTL. It checks `dir`/`noFlip`, `DirectionProvider` resolution, that Text gets `writingDirection` and TextInput never does, horizontal ScrollView (including its RTL start position, `scrollViewStartPosition.test.tsx`), and that `expo-rtl/uniwind` strips `className`/`*ClassName`. `uniwind` is replaced by a small mock of `withUniwind` auto mode.
 
 Babel for Jest is configured inline in `jest.config.js` (bob's build ignores Babel config files). `test/tsconfig.json` typechecks the tests as part of `npm run typecheck`. CI (`.github/workflows/ci.yml`) runs build, typecheck, tests and `npm pack --dry-run` on pushes to main and on PRs.
 

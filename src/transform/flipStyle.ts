@@ -14,7 +14,10 @@ const HORIZONTAL_FLEX = new Set(["row", "row-reverse"]);
  * - Flips alignItems/alignSelf only in vertical (column) layouts
  * - Negates translateX and scaleX in transforms
  * - Swaps logical start/end properties too (marginStart, paddingEnd, etc.),
- *   because I18nManager stays LTR and RN would otherwise resolve them as LTR
+ *   because RN would otherwise resolve them as LTR
+ *
+ * Only for when React Native lays out LTR. In native RTL it mirrors styles
+ * itself; see `nativeLayout.ts`.
  *
  * Returns a new object — never mutates the input.
  */
@@ -66,7 +69,7 @@ export function flipStyle<T extends AnyStyle>(style: T): T {
   return result;
 }
 
-function flipTransforms(
+export function flipTransforms(
   transforms: Array<Record<string, unknown>>
 ): Array<Record<string, unknown>> {
   return transforms.map((t) => {

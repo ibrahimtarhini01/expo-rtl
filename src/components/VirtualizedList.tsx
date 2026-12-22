@@ -12,4 +12,5 @@ type VirtualizedListProps = (typeof RNVirtualizedList.prototype)["props"];
 export const VirtualizedList: RTLComponent<VirtualizedListProps> =
   createRTLComponent<VirtualizedListProps>(RNVirtualizedList as any, {
     additionalStyleProps: ["contentContainerStyle"],
+    isVirtualizedList: true,
   });

@@ -3,9 +3,9 @@ import {
   DrawerLayoutAndroid as RNDrawerLayoutAndroid,
   type DrawerLayoutAndroidProps,
 } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
-import { resolveStyle } from "../transform/resolveStyle";
-import type { Direction, DirectionProp } from "../types";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
+import { resolveComponentStyle } from "../transform/resolveStyle";
+import type { DirectionProp } from "../types";
 
 type Props = DrawerLayoutAndroidProps & {
   dir?: DirectionProp;
@@ -26,21 +26,12 @@ export const DrawerLayoutAndroid: React.ForwardRefExoticComponent<
   (props, ref) => {
     const { dir, noFlip, style, drawerPosition, ...rest } = props as any;
 
-    const parentDirection = useDirection();
-    const direction: Direction = dir
-      ? dir === "auto"
-        ? parentDirection
-        : dir
-      : parentDirection;
+    const { direction, shouldFlip, effectiveDirection, layout } = useRTLDirection(dir, noFlip);
+    const resolvedStyle = resolveComponentStyle(style, effectiveDirection, layout);
 
-    const shouldFlip = !noFlip && direction === "rtl";
-    const effectiveDirection: Direction = shouldFlip ? "rtl" : "ltr";
-
-    const resolvedStyle = resolveStyle(style, effectiveDirection);
-
-    // Flip drawer position in RTL
+    // Flip drawer position in RTL (in native RTL, React Native already does)
     let resolvedPosition = drawerPosition ?? "left";
-    if (shouldFlip) {
+    if (shouldFlip && !layout) {
       resolvedPosition = resolvedPosition === "left" ? "right" : "left";
     }
 
@@ -51,14 +42,7 @@ export const DrawerLayoutAndroid: React.ForwardRefExoticComponent<
       ref,
     } as any);
 
-    if (dir) {
-      return React.createElement(DirectionProvider, {
-        dir: direction,
-        children: element,
-      });
-    }
-
-    return element;
+    return provideDirection(element, dir, direction, layout);
   }
 );
 

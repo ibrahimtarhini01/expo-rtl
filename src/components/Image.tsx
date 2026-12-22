@@ -1,8 +1,8 @@
 import React from "react";
 import { Image as RNImage, StyleSheet, type ImageProps } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
-import { resolveStyle } from "../transform/resolveStyle";
-import type { Direction, DirectionProp } from "../types";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
+import { resolveComponentStyle } from "../transform/resolveStyle";
+import type { DirectionProp } from "../types";
 
 type Props = ImageProps & {
   dir?: DirectionProp;
@@ -24,15 +24,8 @@ export const Image: React.ForwardRefExoticComponent<
 > = React.forwardRef<ImageRef, Props>((props, ref) => {
   const { dir, flip, noFlip, style, ...rest } = props;
 
-  const parentDirection = useDirection();
-  const direction: Direction = dir
-    ? dir === "auto"
-      ? parentDirection
-      : dir
-    : parentDirection;
-
-  const effectiveDirection = noFlip ? "ltr" as const : direction;
-  const resolvedStyle = resolveStyle(style, effectiveDirection);
+  const { direction, effectiveDirection, layout } = useRTLDirection(dir, noFlip);
+  const resolvedStyle = resolveComponentStyle(style, effectiveDirection, layout);
 
   const shouldFlip = flip && direction === "rtl";
   const finalStyle = shouldFlip
@@ -45,14 +38,7 @@ export const Image: React.ForwardRefExoticComponent<
     ref,
   } as any);
 
-  if (dir) {
-    return React.createElement(DirectionProvider, {
-      dir: direction,
-      children: element,
-    });
-  }
-
-  return element;
+  return provideDirection(element, dir, direction, layout);
 });
 
 Image.displayName = "RTL(Image)";
