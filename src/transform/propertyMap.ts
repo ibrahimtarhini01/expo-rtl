@@ -22,8 +22,8 @@ export const PROPERTY_SWAP: Record<string, string> = {
   borderBottomRightRadius: "borderBottomLeftRadius",
   left: "right",
   right: "left",
-  // Logical start/end — RN resolves these via I18nManager (always LTR),
-  // so we must swap them manually for per-component RTL.
+  // Logical start/end — these tables are for when RN lays out LTR, where it
+  // resolves them as LTR, so we must swap them manually for per-component RTL.
   marginStart: "marginEnd",
   marginEnd: "marginStart",
   paddingStart: "paddingEnd",

@@ -6,5 +6,6 @@ import { createRTLComponent, type RTLComponent } from "./createRTLComponent";
 
 export const TouchableWithoutFeedback: RTLComponent<TouchableWithoutFeedbackProps> =
   createRTLComponent<TouchableWithoutFeedbackProps>(
-    RNTouchableWithoutFeedback
+    RNTouchableWithoutFeedback,
+    { appliesStyle: false }
   );

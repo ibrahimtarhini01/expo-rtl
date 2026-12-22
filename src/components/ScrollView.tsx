@@ -9,9 +9,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { DirectionProvider } from "../context/DirectionContext";
-import { useRTLDirection } from "../hooks/useRTLDirection";
-import { resolveStyle } from "../transform/resolveStyle";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
+import { resolveComponentStyle, resolveInnerStyle } from "../transform/resolveStyle";
 import type { DirectionProp } from "../types";
 
 type Props = ScrollViewProps & { dir?: DirectionProp; noFlip?: boolean; className?: string };
@@ -50,7 +49,7 @@ export const ScrollView: React.ForwardRefExoticComponent<
       ...rest
     } = props as any;
 
-    const { direction, shouldFlip, effectiveDirection } = useRTLDirection(dir, noFlip);
+    const { direction, shouldFlip, effectiveDirection, layout } = useRTLDirection(dir, noFlip);
     const isRTLHorizontal = !!horizontal && shouldFlip;
 
     const scrollRef = useRef<React.ComponentRef<typeof RNScrollView>>(null);
@@ -60,13 +59,13 @@ export const ScrollView: React.ForwardRefExoticComponent<
     // right-hand end, but the native scroll view still opens at offset 0 (the left-hand
     // end). Keep the offset at the right-hand end until the user drags, unless the app
     // set its own starting `contentOffset`.
-    const sizes = useRef({ layout: 0, content: 0 });
+    const sizes = useRef({ viewport: 0, content: 0 });
     const pinnedToStart = useRef(rest.contentOffset == null);
 
     const scrollToRTLStart = () => {
-      const { layout, content } = sizes.current;
-      if (layout > 0 && content > layout) {
-        scrollRef.current?.scrollTo({ x: content - layout, animated: false });
+      const { viewport, content } = sizes.current;
+      if (viewport > 0 && content > viewport) {
+        scrollRef.current?.scrollTo({ x: content - viewport, animated: false });
       }
     };
 
@@ -91,7 +90,7 @@ export const ScrollView: React.ForwardRefExoticComponent<
     const positionHandlers = horizontal
       ? {
           onLayout: (e: LayoutChangeEvent) => {
-            sizes.current.layout = e.nativeEvent.layout.width;
+            sizes.current.viewport = e.nativeEvent.layout.width;
             if (isRTLHorizontal && pinnedToStart.current) scrollToRTLStart();
             onLayout?.(e);
           },
@@ -107,15 +106,16 @@ export const ScrollView: React.ForwardRefExoticComponent<
         }
       : { onLayout, onContentSizeChange, onScrollBeginDrag };
 
-    const resolvedStyle = resolveStyle(style, effectiveDirection);
+    const resolvedStyle = resolveComponentStyle(style, effectiveDirection, layout);
     // Horizontal content is a row, which flips to row-reverse so items render
     // right-to-left. Saying so before the flip also keeps `alignItems`, which is
-    // vertical here, from being flipped.
-    const resolvedContentStyle = resolveStyle(
-      isRTLHorizontal
+    // vertical here, from being flipped. In native RTL, React Native does all of it.
+    const resolvedContentStyle = resolveInnerStyle(
+      isRTLHorizontal && !layout
         ? [alignToStart(contentContainerStyle), contentContainerStyle, { flexDirection: "row" }]
         : contentContainerStyle,
-      effectiveDirection
+      effectiveDirection,
+      layout
     );
 
     const element = React.createElement(RNScrollView, {
@@ -127,14 +127,7 @@ export const ScrollView: React.ForwardRefExoticComponent<
       ref: scrollRef,
     });
 
-    if (dir) {
-      return React.createElement(DirectionProvider, {
-        dir: direction,
-        children: element,
-      });
-    }
-
-    return element;
+    return provideDirection(element, dir, direction, layout);
   }
 );
 

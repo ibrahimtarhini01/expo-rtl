@@ -1,8 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
-import { DirectionProvider } from "../context/DirectionContext";
-import { useRTLDirection } from "../hooks/useRTLDirection";
-import { resolveStyle } from "../transform/resolveStyle";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
+import { resolveComponentStyle, resolveInnerStyle } from "../transform/resolveStyle";
 import type { DirectionProp } from "../types";
 
 export interface RTLComponentOptions {
@@ -12,6 +11,11 @@ export interface RTLComponentOptions {
   isTextLike?: boolean;
   /** For TextInput: flip textAlign but skip writingDirection (avoids RN rendering bug) */
   isTextInput?: boolean;
+  /**
+   * Set to false for a component that ignores its `style` prop. In native RTL
+   * (`I18nManager.isRTL`) the direction is then left for its children to set.
+   */
+  appliesStyle?: boolean;
 }
 
 /** Props every wrapped component accepts on top of the React Native ones. */
@@ -54,19 +58,20 @@ export function createRTLComponent<P extends object>(
   const additionalStyleProps = options?.additionalStyleProps ?? null;
   const isTextLike = options?.isTextLike ?? false;
   const isTextInput = options?.isTextInput ?? false;
+  const appliesStyle = options?.appliesStyle ?? true;
 
   const RTLComponent = React.forwardRef<unknown, Props>((props, ref) => {
     const { dir, noFlip, style, ...restAll } = props as any;
 
-    const { direction, effectiveDirection } = useRTLDirection(dir, noFlip);
+    const { direction, effectiveDirection, layout } = useRTLDirection(dir, noFlip);
 
     // Transform the main style prop.
     // useMemo avoids re-running StyleSheet.flatten + flipStyle when style/direction
     // hasn't changed. Most effective when style is referentially stable
     // (e.g. from StyleSheet.create or defined outside render).
     const resolvedStyle = React.useMemo(
-      () => resolveStyle(style as any, effectiveDirection),
-      [style, effectiveDirection]
+      () => resolveComponentStyle(style as any, effectiveDirection, layout, isTextInput),
+      [style, effectiveDirection, layout]
     );
 
     // Transform additional style props (e.g. contentContainerStyle) and build
@@ -77,7 +82,7 @@ export function createRTLComponent<P extends object>(
       for (const prop of additionalStyleProps) {
         const value = (props as any)[prop];
         if (value != null) {
-          extraStyles[prop] = resolveStyle(value as any, effectiveDirection);
+          extraStyles[prop] = resolveInnerStyle(value as any, effectiveDirection, layout);
         }
         delete rest[prop];
       }
@@ -98,7 +103,9 @@ export function createRTLComponent<P extends object>(
       }
       // If no explicit textAlign, default to direction-aware alignment
       if (!flat.textAlign) {
-        defaults.textAlign = direction === "rtl" ? "right" : "left";
+        // React Native swaps a Text's left/right when it is laid out RTL natively
+        const alignsRight = direction === "rtl" && (isTextInput || layout?.own !== "rtl");
+        defaults.textAlign = alignsRight ? "right" : "left";
       }
       if (Object.keys(defaults).length > 0) {
         finalStyle = StyleSheet.flatten([
@@ -116,14 +123,7 @@ export function createRTLComponent<P extends object>(
     } as any);
 
     // If this component sets a direction, wrap children in a provider
-    if (dir) {
-      return React.createElement(DirectionProvider, {
-        dir: direction,
-        children: element,
-      });
-    }
-
-    return element;
+    return provideDirection(element, dir, direction, appliesStyle ? layout : null);
   });
 
   RTLComponent.displayName = `RTL(${
