@@ -1,9 +1,9 @@
 import React from "react";
 import { Animated, StyleSheet } from "react-native";
-import { DirectionProvider } from "../context/DirectionContext";
-import { useRTLDirection } from "../hooks/useRTLDirection";
+import { provideDirection, useRTLDirection } from "../hooks/useRTLDirection";
 import { flipStyle } from "../transform/flipStyle";
 import { NEGATE_TRANSFORMS } from "../transform/propertyMap";
+import { layoutStyle, type NativeLayout } from "../transform/nativeLayout";
 import type { Direction, DirectionProp } from "../types";
 
 /**
@@ -35,21 +35,30 @@ function flipAnimatedTransforms(
  * Resolves an animated style for RTL.
  * Handles both static and Animated.Value values in the same style object.
  */
-function resolveAnimatedStyle(style: any, direction: Direction): any {
+function resolveAnimatedStyle(
+  style: any,
+  direction: Direction,
+  layout: NativeLayout | null
+): any {
   if (typeof style === "function") {
-    return (...args: unknown[]) => resolveAnimatedStyle(style(...args), direction);
+    return (...args: unknown[]) => resolveAnimatedStyle(style(...args), direction, layout);
   }
   const flat = StyleSheet.flatten(style);
-  if (flat == null || direction === "ltr") return flat ?? undefined;
+  if (!layout && (flat == null || direction === "ltr")) return flat ?? undefined;
 
-  const { transform, ...rest } = flat as any;
-  const flippedRest = flipStyle(rest);
-
-  if (!transform || !Array.isArray(transform)) return flippedRest;
+  // Transforms are handled apart, so only they need to know about Animated values
+  const { transform, ...rest } = (flat ?? {}) as any;
+  const resolved: any = layout ? layoutStyle(rest, layout) : flipStyle(rest);
+  if (!transform) return resolved;
+  if (!Array.isArray(transform)) return { ...resolved, transform };
 
   return {
-    ...flippedRest,
-    transform: flipAnimatedTransforms(transform),
+    ...resolved,
+    transform: [
+      // Set by layoutStyle in place of a relative offset
+      ...(resolved.transform ?? []),
+      ...(direction === "rtl" ? flipAnimatedTransforms(transform) : transform),
+    ],
   };
 }
 
@@ -76,8 +85,8 @@ export function createRTLAnimatedComponent(
   const RTLAnimated = React.forwardRef<unknown, Props>((props, ref) => {
     const { dir, noFlip, style, ...rest } = props;
 
-    const { direction, effectiveDirection } = useRTLDirection(dir, noFlip);
-    const resolvedStyle = resolveAnimatedStyle(style, effectiveDirection);
+    const { direction, effectiveDirection, layout } = useRTLDirection(dir, noFlip);
+    const resolvedStyle = resolveAnimatedStyle(style, effectiveDirection, layout);
 
     const element = React.createElement(AnimatedComponent, {
       ...rest,
@@ -85,13 +94,7 @@ export function createRTLAnimatedComponent(
       ref,
     });
 
-    if (dir) {
-      return React.createElement(DirectionProvider, {
-        dir: direction,
-        children: element,
-      });
-    }
-    return element;
+    return provideDirection(element, dir, direction, layout);
   });
 
   RTLAnimated.displayName = `RTLAnimated(${

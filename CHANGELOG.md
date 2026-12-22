@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-22
+
+### Added
+
+- `appliesStyle: false` option for `createRTLComponent`, for components that
+  ignore their `style` prop.
+
+### Fixed
+
+- Layouts are no longer flipped twice when React Native itself is in RTL mode
+  (`I18nManager.isRTL`), the default on phones set to Arabic or another RTL
+  language. expo-rtl now lets React Native mirror the layout there, and sets the
+  `direction` style on components whose direction differs. You no longer need
+  `supportsRTL: false`, and the development warning that asked for it is gone.
+  Apps that keep the setting, and phones set to an LTR language, are unaffected.
+  `resolveStyle()` does the same; `flipStyle()` still always flips.
+
 ## [1.1.1] - 2026-12-21
 
 ### Added
@@ -141,6 +158,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Performance: memoized style transforms, cached `Intl.PluralRules` instances
   and dot-notation key splits, split i18n context into stable/dynamic parts.
 
+[1.1.2]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/ibrahimtarhini01/expo-rtl/compare/v1.0.0...v1.0.1

@@ -72,23 +72,21 @@ npm install uniwind tailwindcss                  # for Uniwind
 | NativeWind | v4 (v5 is not supported yet) |
 | Uniwind | 1.0 or later |
 
-### Turn off React Native's own RTL
+<a id="turn-off-react-natives-own-rtl"></a>
 
-On a phone set to Arabic, Hebrew or another RTL language, React Native mirrors the whole app by itself. expo-rtl then flips a layout that is already flipped, so Arabic shows left-to-right and English right-to-left. Turn React Native's own RTL off, once, and rebuild the app.
+### Arabic and Hebrew phones (native RTL)
 
-With Expo, in `app.json` (needs `expo-localization`):
+On a phone set to Arabic, Hebrew or another RTL language, React Native mirrors the whole app by itself (`I18nManager.isRTL` is `true`). expo-rtl detects this and lets React Native do the mirroring instead of flipping styles a second time. Components with another direction, such as an English UI on an Arabic phone or a `dir="ltr"` section, get React Native's `direction` style. There is nothing to configure, and switching language still needs no restart.
 
-```json
-{
-  "expo": {
-    "plugins": [["expo-localization", { "supportsRTL": false }]]
-  }
-}
-```
+Up to 1.1.1 you had to turn React Native's own RTL off with `supportsRTL: false` on the `expo-localization` config plugin. That still works, and you can remove it.
 
-Without Expo, set `android:supportsRtl="false"` on `<application>` in `AndroidManifest.xml`, and call `[[RCTI18nUtil sharedInstance] allowRTL:NO]` in your iOS app delegate before React Native starts.
+Good to know:
 
-In development, expo-rtl warns when React Native's own RTL is on. You only see the warning on a phone set to an RTL language.
+- Plain `react-native` components outside any expo-rtl component follow the phone's language, not your app's. If you use many of them, keep native RTL off: `"plugins": [["expo-localization", { "supportsRTL": false }]]` in `app.json`, then rebuild. Without Expo, set `android:supportsRtl="false"` in `AndroidManifest.xml` and call `[[RCTI18nUtil sharedInstance] allowRTL:NO]` in your iOS app delegate.
+- Give a horizontal list or `ScrollView` its padding in `contentContainerStyle`. React Native ignores the starting padding of its `style` in native RTL.
+- `alignSelf` on a component whose `dir` differs from its parent's follows the parent's direction, as in CSS.
+- `createRTLComponent` needs the wrapped component to apply its `style` prop. If it doesn't, pass `appliesStyle: false`.
+- `flipStyle()` always flips. In your own components use `resolveStyle(style, direction)`, which handles native RTL.
 
 ## Quick Start
 
@@ -222,7 +220,7 @@ When direction is RTL, these style properties are automatically transformed:
 | **Transforms** | `translateX` and `scaleX` are negated (supports `Animated.Value`) |
 | **Text defaults** | Text and TextInput get direction-aware `textAlign` and `writingDirection` automatically |
 
-> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, which expo-rtl does not use (and which should be [turned off](#turn-off-react-natives-own-rtl)). So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
+> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, not the direction expo-rtl gives a component. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
 
 ## RTLProvider
 
@@ -568,6 +566,7 @@ import { MyCustomView } from "./MyCustomView";
 export const RTLCustomView = createRTLComponent(MyCustomView, {
   additionalStyleProps: ["contentContainerStyle"], // optional
   isTextLike: true, // optional — adds writingDirection + default textAlign
+  appliesStyle: false, // optional — only if MyCustomView ignores its style prop
 });
 ```
 

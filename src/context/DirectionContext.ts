@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import { I18nManager } from "react-native";
 import { detectDeviceLocale } from "../i18n/detectLocale";
 import { directionForLocale } from "../i18n/localeDirection";
@@ -9,29 +9,20 @@ const UNSET = Symbol("DirectionContext not provided");
 const DirectionContext = createContext<Direction | typeof UNSET>(UNSET);
 
 /**
- * Direction of the device language. Apps turn React Native's own RTL off (see
- * `warnIfNativeRTL`), so `I18nManager.isRTL` alone would always say LTR.
+ * Direction of the device language. `I18nManager.isRTL` alone would say LTR on
+ * an Arabic phone when the app turned React Native's own RTL off.
  */
 function deviceDirection(): Direction {
   return I18nManager.isRTL ? "rtl" : directionForLocale(detectDeviceLocale());
 }
 
-let hasWarnedNativeRTL = false;
-
 /**
- * React Native mirrors the whole app by itself when the phone's language is RTL
- * and the app allows it, which is the default. expo-rtl then flips a layout
- * that is already flipped: Arabic shows left-to-right and English right-to-left.
+ * The direction the nearest expo-rtl component lays its children out in. Only
+ * provided when React Native itself is in RTL mode; null until the first
+ * component. See `transform/nativeLayout.ts`.
+ * @internal
  */
-function warnIfNativeRTL() {
-  if (!__DEV__ || hasWarnedNativeRTL || !I18nManager.isRTL) return;
-  hasWarnedNativeRTL = true;
-  console.warn(
-    "[expo-rtl] React Native's own RTL layout is on (I18nManager.isRTL is true), so layouts are flipped twice. " +
-    "Turn it off: set `supportsRTL: false` on the expo-localization config plugin and rebuild the app. " +
-    "See https://github.com/ibrahimtarhini01/expo-rtl#turn-off-react-natives-own-rtl"
-  );
-}
+export const NativeLayoutContext = createContext<Direction | null>(null);
 
 export interface DirectionProviderProps {
   /** Explicit direction. Takes precedence over `lang`. */
@@ -57,7 +48,6 @@ export function DirectionProvider({ dir, lang, children }: DirectionProviderProp
   const parentDir = parent === UNSET ? undefined : parent;
 
   const explicitDir = useMemo(() => (dir === "auto" ? deviceDirection() : dir), [dir]);
-  useEffect(warnIfNativeRTL, []);
 
   let resolved: Direction;
   if (explicitDir) {

@@ -1,6 +1,6 @@
 import React from "react";
 import { VirtualizedList as RNVirtualizedList } from "react-native";
-import { DirectionProvider } from "../context/DirectionContext";
+import { provideDirection } from "../hooks/useRTLDirection";
 import { useRTLListProps } from "../hooks/useRTLListProps";
 import type { RTLComponent, RTLExtraProps } from "./createRTLComponent";
 
@@ -15,17 +15,10 @@ type VirtualizedListProps = (typeof RNVirtualizedList.prototype)["props"];
 const VirtualizedListInner = React.forwardRef<unknown, VirtualizedListProps & RTLExtraProps>(
   (props, forwardedRef) => {
     const { dir } = props as RTLExtraProps;
-    const { listProps, direction } = useRTLListProps(props);
+    const { listProps, direction, layout } = useRTLListProps(props);
     const element = React.createElement(RNVirtualizedList as any, { ...listProps, ref: forwardedRef });
 
-    if (dir) {
-      return React.createElement(DirectionProvider, {
-        dir: direction,
-        children: element,
-      });
-    }
-
-    return element;
+    return provideDirection(element, dir, direction, layout);
   }
 );
 
