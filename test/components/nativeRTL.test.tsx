@@ -76,6 +76,23 @@ describe("RTL component in native RTL", () => {
     expect(styleOf("v")).toEqual(expected);
   });
 
+  // Android keeps drawing the old corners unless a radius changes with the direction
+  it.each([
+    ["android", 8.001],
+    ["ios", 8],
+  ] as const)("changes a radius with the direction on %s", (os, inRTL) => {
+    jest.replaceProperty(Platform, "OS", os);
+    const style = { borderRadius: 8, borderTopLeftRadius: 8, borderBottomEndRadius: "50%" } as const;
+    renderInRTL(
+      <>
+        <View testID="rtl" style={style} />
+        <View testID="ltr" dir="ltr" style={style} />
+      </>
+    );
+    expect(styleOf("rtl")).toEqual({ ...style, borderRadius: inRTL, borderTopLeftRadius: inRTL });
+    expect(styleOf("ltr")).toMatchObject(style);
+  });
+
   it("an undefined borderLeftWidth doesn't erase borderStartWidth", () => {
     renderInRTL(<View testID="v" style={{ borderLeftWidth: undefined, borderStartWidth: 8 }} />);
     expect(styleOf("v").borderStartWidth).toBe(8);

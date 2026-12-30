@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `FlatList` no longer crashes on web with "columnWrapperStyle not supported
   for single column lists".
+- On Android phones set to an RTL language, rounded corners and one-sided borders
+  move to the other side when the language is switched live. React Native keeps
+  drawing them on the old side.
 
 ## [1.1.2] - 2026-12-22
 
