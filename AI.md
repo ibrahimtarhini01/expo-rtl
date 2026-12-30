@@ -137,7 +137,7 @@ Every component file annotates its export with an explicit type: `RTLComponent<X
 
 Results are cached in a `WeakMap` keyed by the input style object.
 
-**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. based on `I18nManager.isRTL`, not on expo-rtl's direction. So when React Native lays out LTR, these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
+**Important: Logical properties ARE flipped.** React Native resolves `marginStart`/`marginEnd` etc. from the direction it lays the view out in (`I18nManager.isRTL`, or a `direction` style on the view or a parent), not from expo-rtl's direction. So when React Native lays out LTR, these must be swapped manually. This is critical for NativeWind compatibility where classes like `ms-*`, `me-*`, `ps-*`, `pe-*` generate logical properties.
 
 ### Text and TextInput get default textAlign
 

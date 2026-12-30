@@ -2,7 +2,7 @@
 
 **RTL (right-to-left) support for Expo and React Native — per-component, no restart required.**
 
-Add Arabic, Hebrew, and other RTL language support to your Expo or React Native app without restarting. Unlike `I18nManager.forceRTL()`, expo-rtl flips layout **per component** using React context — so you can mix LTR and RTL in the same screen.
+Switch your Expo or React Native app between English and Arabic, Hebrew or another RTL language while it is running. Text and layout change together, with no restart, no reload and no native code, so it also works in Expo Go. Unlike `I18nManager.forceRTL()`, expo-rtl flips layout **per component** using React context — so you can mix LTR and RTL in the same screen.
 
 22 drop-in replacements for React Native components (`View`, `Text`, `FlatList`, `ScrollView`, etc.) that automatically flip styles, margins, padding, borders, transforms, and text direction. Works with **NativeWind** and **Uniwind** (Tailwind CSS for React Native) out of the box.
 
@@ -14,6 +14,38 @@ Includes a full **i18n system**: translations with interpolation and pluralizati
 |:---:|:---:|:---:|
 | ![Layout Demo](demo-layout.gif) | ![i18n Demo](demo-i18n.gif) | ![Animation Demo](demo-animation.gif) |
 | Styles, margins, and flex direction flip automatically | Switch locale live — Arabic, Hebrew, English | translateX and scaleX auto-negate in RTL |
+
+## Do I need expo-rtl?
+
+It depends on what has to change when the user picks another language:
+
+| Your app | Use |
+|---|---|
+| Only left-to-right languages, such as English and French | A translation library such as i18next. Nothing has to flip, so nothing needs a restart |
+| Arabic or Hebrew, and a reload on language change is fine | `I18nManager.forceRTL()` and `Updates.reloadAsync()` |
+| Arabic or Hebrew without a restart, and every style already uses `start`/`end` | React Native's `direction` style on your root view may be enough. See what it leaves out below |
+| Arabic or Hebrew without a restart, with `left`/`right` styles, horizontal lists, directional icons or animations | **expo-rtl** |
+| LTR and RTL sections on the same screen | **expo-rtl** |
+| Native views or third-party components have to flip too | A native module such as [react-native-live-direction](https://www.npmjs.com/package/react-native-live-direction) or [react-native-rtl](https://www.npmjs.com/package/react-native-rtl). Both need a development build |
+
+The cost of expo-rtl is that you import `View`, `Text` and the other components from `expo-rtl` instead of `react-native`. Components that don't come from expo-rtl don't flip unless you [wrap them](#adding-rtl-support-to-custom-components).
+
+### expo-rtl compared with the `direction` style
+
+`<View style={{ direction: "rtl" }}>` also works without a restart, but it mirrors only part of the layout. This is what happened after switching a running app from English to Arabic:
+
+| | `direction` style | `expo-rtl` |
+|---|---|---|
+| `flexDirection: "row"`, `alignItems` | Mirrored | Mirrored |
+| `marginStart`, `paddingStart` | Mirrored | Mirrored |
+| `marginLeft`, `paddingLeft`, `left` | Not mirrored | Mirrored |
+| `borderLeftWidth`, `borderTopLeftRadius` | Not mirrored | Mirrored |
+| `translateX` | Not mirrored | Mirrored |
+| Arrow and chevron images | Not mirrored | Mirrored with the `flip` prop |
+| Horizontal `ScrollView` and `FlatList` | Android opens at the wrong end | Opens at the first item |
+| `TextInput` alignment | iOS stays on the left | Right |
+
+Tested with expo-rtl 1.1.2, Expo SDK 58 and React Native 0.88, on an Android 15 phone and an iOS 27 simulator, both set to English.
 
 ## Why expo-rtl instead of I18nManager?
 
@@ -144,6 +176,63 @@ function MyScreen() {
 
 When `locale` is `"ar"`, the row reverses, `paddingLeft` moves to the right, the arrow image mirrors, and all text renders in Arabic.
 
+## Using it with Expo Router, React Navigation and i18next
+
+expo-rtl flips your screens. Navigators draw their own headers and back buttons, so give them the direction too. Don't also set `direction: "rtl"` on a root view: the layout would be mirrored twice.
+
+### Expo Router and i18next
+
+Keep i18next for your translations and pass its language to `RTLProvider`. `LocaleProvider` needs `expo-router` 57.0.28 or later.
+
+```tsx
+// app/_layout.tsx
+import { LocaleProvider, Stack } from "expo-router";
+import { RTLProvider, directionForLocale } from "expo-rtl";
+import { useTranslation } from "react-i18next";
+import "../i18n"; // your i18next setup
+
+export default function RootLayout() {
+  const { i18n } = useTranslation();
+
+  return (
+    <RTLProvider locale={i18n.language}>
+      <LocaleProvider direction={directionForLocale(i18n.language)}>
+        <Stack />
+      </LocaleProvider>
+    </RTLProvider>
+  );
+}
+```
+
+Call `i18n.changeLanguage("ar")` anywhere: the text, your screens, the header and the back button all switch together. With i18next in charge, use its `t()` and `changeLanguage()` instead of `t()` and `setLocale()` from `useRTL()`.
+
+### React Navigation
+
+`NavigationContainer` takes the same direction. This example uses expo-rtl's own translations:
+
+```tsx
+import { NavigationContainer } from "@react-navigation/native";
+import { RTLProvider, useDirection } from "expo-rtl";
+
+function Navigation() {
+  const direction = useDirection();
+
+  return (
+    <NavigationContainer direction={direction}>
+      <RootStack /> {/* your navigator */}
+    </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return (
+    <RTLProvider defaultLocale="en" persistLocale translations={translations}>
+      <Navigation />
+    </RTLProvider>
+  );
+}
+```
+
 ## Components
 
 All components are drop-in replacements for their React Native equivalents. They accept all original props plus:
@@ -220,7 +309,7 @@ When direction is RTL, these style properties are automatically transformed:
 | **Transforms** | `translateX` and `scaleX` are negated (supports `Animated.Value`) |
 | **Text defaults** | Text and TextInput get direction-aware `textAlign` and `writingDirection` automatically |
 
-> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. via `I18nManager`, not the direction expo-rtl gives a component. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
+> **Note on logical properties:** React Native resolves `marginStart`/`marginEnd` etc. from the direction it lays the view out in (`I18nManager`, or a `direction` style), and doesn't know the direction expo-rtl gives a component. So these properties are swapped by expo-rtl to ensure correct behavior in per-component RTL mode. This is important for NativeWind classes like `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`.
 
 ## RTLProvider
 
