@@ -1,6 +1,6 @@
 import React from "react";
 import { Button as RNButton, type ButtonProps } from "react-native";
-import { DirectionProvider, useDirection } from "../context/DirectionContext";
+import { DirectionProvider, useInheritedDirection } from "../context/DirectionContext";
 import type { Direction, DirectionProp } from "../types";
 
 type Props = ButtonProps & {
@@ -21,7 +21,7 @@ export const Button: React.ForwardRefExoticComponent<
 > = React.forwardRef<ButtonRef, Props>((props, ref) => {
   const { dir, ...rest } = props;
 
-  const parentDirection = useDirection();
+  const parentDirection = useInheritedDirection();
   const direction: Direction = dir
     ? dir === "auto"
       ? parentDirection

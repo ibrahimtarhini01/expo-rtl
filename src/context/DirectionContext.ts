@@ -79,4 +79,24 @@ export function useDirection(): Direction {
   return value;
 }
 
+let warnedAboutMissingProvider = false;
+
+/**
+ * Direction for expo-rtl's own components. Without a provider they render in
+ * React Native's direction, like the components they replace: code outside the
+ * provider, such as an error screen, must not crash.
+ * @internal
+ */
+export function useInheritedDirection(): Direction {
+  const value = useContext(DirectionContext);
+  if (value !== UNSET) return value;
+  if (__DEV__ && !warnedAboutMissingProvider) {
+    warnedAboutMissingProvider = true;
+    console.warn(
+      "[expo-rtl] A component rendered outside RTLProvider, so it follows the phone's direction, not your app's locale."
+    );
+  }
+  return I18nManager.isRTL ? "rtl" : "ltr";
+}
+
 export { DirectionContext };

@@ -69,6 +69,13 @@ expo-rtl/src/
 │   ├── detectLocale.ts         # Auto-detect device locale via expo-localization (optional dep)
 │   ├── localeStorage.ts        # Persist/restore locale via AsyncStorage (optional dep)
 │   └── buildFallbackChain.ts   # Build regional fallback chain: ar-EG → ar → en
+├── metro/
+│   ├── index.ts                # withExpoRTL(): Metro plugin (expo-rtl/metro), runs in Node
+│   ├── react-native.js         # What the app's `react-native` imports resolve to
+│   ├── web/                    # The same for web, one file per component
+│   ├── components.ts           # Names of the components it replaces
+│   └── copyStatics.js          # Image.getSize, TextInput.State, ...
+├── metro-types.ts              # Adds dir/noFlip/flip to react-native's types (expo-rtl/metro-types)
 ├── nativewind/
 │   ├── interop.ts              # cssInterop() registration for all 22 components
 │   └── css-interop.d.ts        # Type declaration for react-native-css-interop
@@ -80,7 +87,7 @@ expo-rtl/src/
 
 ### Direction flows through React context, not I18nManager
 
-`DirectionProvider` sets a `Direction` value in context. Every RTL component reads it via `useDirection()`. This means:
+`DirectionProvider` sets a `Direction` value in context. Every RTL component reads it via `useRTLDirection()`. This means:
 - Different subtrees can have different directions simultaneously
 - Direction changes are instant (React re-render, no app restart)
 - The `dir` prop on any component creates a nested `DirectionProvider`
@@ -232,6 +239,17 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 
 `FlatList` and `SectionList` are generic (`<T>`) components implemented as hand-typed `forwardRef` casts (not `createRTLComponent`), so they're wrapped the same way at runtime but get a hand-written generic type signature instead of flowing through `withUniwind`'s automatic prop-type inference. `Button` has no `style` prop and is re-exported unwrapped.
 
+### Metro plugin (`expo-rtl/metro`)
+
+`withExpoRTL()` adds a `resolveRequest` that sends `react-native` imports from the app's own files to `src/metro/react-native.js`: React Native's exports with 21 of our components on top. Things to keep:
+
+- **One copy of expo-rtl.** The replacement is CommonJS, so its `require("expo-rtl")` would resolve to `dist/commonjs` while the app's `import`s get `dist/module`: two sets of React contexts, and components that never see `RTLProvider`. The resolver sets `isESMImport` for that request.
+- **Lazy getters.** Reading every React Native export loads native modules the app may not have, and crashes in Expo Go. No `export *`, no object spread.
+- **Web.** Expo's Babel preset rewrites the app's imports to `react-native-web/dist/exports/View` before Metro sees them. `src/metro/web/` has one file per component for those, so a web app only bundles the ones it uses.
+- **Static methods.** `Image.getSize`, `TextInput.State` and the like are copied onto our components on first read.
+- **Uniwind** redirects `react-native` itself. `withExpoRTL` has to be the outer wrapper: it handles the app's files first, and the replacement's own `react-native` import still reaches Uniwind. The components then come from `expo-rtl/uniwind`.
+- `SafeAreaView` is left out: ours adds Android insets that React Native's doesn't.
+
 ## Entry points
 
 | Import path | Use case |
@@ -240,6 +258,8 @@ The resolved `style`-ish prop reaches the plain expo-rtl component as an ordinar
 | `expo-rtl/i18n` | i18n only — RTLProvider, useRTL, formatting, detection, no components |
 | `expo-rtl/nativewind` | Side-effect import — registers cssInterop for all 22 components |
 | `expo-rtl/uniwind` | Exports pre-wrapped, Uniwind-enabled versions of all 22 components (not a side-effect import) |
+| `expo-rtl/metro` | `withExpoRTL()` Metro plugin — the app keeps importing components from `react-native` |
+| `expo-rtl/metro-types` | Types only — `dir`, `noFlip` and `flip` on react-native's own components |
 
 ## Component inventory (22 components)
 
@@ -318,7 +338,7 @@ Logical (swapped because React Native resolves them as LTR; not in native RTL):
 
 5. **WeakMap caching in flipStyle**: Flipped results are cached keyed by the original style object reference. This works well with `StyleSheet.create()` (stable references) but not with inline objects (new ref each render). This is acceptable — inline styles are fast to flip anyway.
 
-6. **`useDirection()` throws if no provider**: This is intentional. Apps must wrap their tree in `DirectionProvider` or `RTLProvider`.
+6. **`useDirection()` throws if no provider, components don't**: apps must wrap their tree in `DirectionProvider` or `RTLProvider`. Components outside one (`useInheritedDirection()`) follow React Native's direction and warn once in development. With `withExpoRTL` every `View` in the app is ours, including those in an error boundary above the provider, so throwing there would hide the real error.
 
 7. **Animated.multiply stacking**: Safe — `resolveAnimatedStyle` runs fresh on each render with the raw props. It does not mutate or accumulate on the animated value.
 

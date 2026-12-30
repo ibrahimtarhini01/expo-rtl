@@ -144,6 +144,75 @@ function MyScreen() {
 
 When `locale` is `"ar"`, the row reverses, `paddingLeft` moves to the right, the arrow image mirrors, and all text renders in Arabic.
 
+## Keep importing from react-native
+
+With the Metro plugin you don't have to change your imports. `View`, `Text` and the other components your app imports from `react-native` become expo-rtl's:
+
+```js
+// metro.config.js
+const { getDefaultConfig } = require("expo/metro-config");
+const { withExpoRTL } = require("expo-rtl/metro");
+
+module.exports = withExpoRTL(getDefaultConfig(__dirname));
+```
+
+```tsx
+import { View, Text } from "react-native"; // flips in RTL
+
+<View style={{ flexDirection: "row", paddingLeft: 16 }}>
+  <Text>Hello</Text>
+</View>
+```
+
+You still need `RTLProvider` around your app. Restart Metro with `npx expo start --clear` after changing the config.
+
+**TypeScript.** To use `dir`, `noFlip` and `flip` on components imported from `react-native`, add a file named `expo-rtl-env.d.ts`:
+
+```ts
+/// <reference types="expo-rtl/metro-types" />
+```
+
+**NativeWind and Uniwind.** Put `withExpoRTL` on the outside. NativeWind also needs `import "expo-rtl/nativewind"` in your entry file, otherwise `className` styles don't flip. Uniwind needs nothing else, and you don't have to import from `expo-rtl/uniwind`.
+
+```js
+module.exports = withExpoRTL(withNativeWind(config, { input: "./global.css" }));
+module.exports = withExpoRTL(withUniwindConfig(config, { cssEntryFile: "./global.css" }));
+```
+
+**Keep the original components in some files** with `exclude`, matched against the file's full path:
+
+```js
+module.exports = withExpoRTL(config, { exclude: /\/src\/maps\// });
+```
+
+What it doesn't change:
+
+- Packages in `node_modules` keep React Native's components, so third-party UI doesn't flip.
+- `Animated.View` and the other `Animated` components. Use [`createRTLAnimatedComponent`](#animated-components).
+- `SafeAreaView` from `react-native`. Import it from `expo-rtl`.
+- Jest doesn't use Metro, so tests render the original components.
+
+It also works on web, except with Uniwind: `expo-rtl/uniwind` doesn't run on web yet.
+
+### Performance
+
+The plugin only changes which file an import resolves to, so it renders the same components as importing from `expo-rtl`. Both cost a little more than plain React Native. Median time to render 800 components (200 rows of 4) in a production bundle:
+
+| | React Native | expo-rtl, LTR | expo-rtl, RTL |
+|---|---|---|---|
+| **Android phone** (Galaxy S21 Ultra) | | | |
+| First render | 47 ms | 64 ms | 63 ms |
+| Re-render, `StyleSheet` styles | 29 ms | 35 ms | 33 ms |
+| Re-render, inline styles | 31 ms | 49 ms | 54 ms |
+| Switch language | app restart | 63 ms | |
+| **iOS simulator** | | | |
+| First render | 17 ms | 29 ms | 29 ms |
+| Re-render, `StyleSheet` styles | 14 ms | 18 ms | 19 ms |
+| Re-render, inline styles | 16 ms | 28 ms | 30 ms |
+| Switch language | app restart | 36 ms | |
+
+That is about 0.02 ms per component on first render. Styles from `StyleSheet.create` are cheaper than inline ones, because expo-rtl only flips a style again when the object changes. expo-rtl adds about 13 KB (gzipped) to the JavaScript bundle.
+
 ## Components
 
 All components are drop-in replacements for their React Native equivalents. They accept all original props plus:
@@ -617,6 +686,15 @@ Subset: `RTLProvider`, `useRTL`, `useIsRTL`, `directionForLocale`, `detectDevice
 ### Exports from `"expo-rtl/nativewind"`
 
 Side-effect import — registers `cssInterop` for all 22 components.
+
+### Exports from `"expo-rtl/metro"`
+
+`withExpoRTL(config, options?)`: see [Keep importing from react-native](#keep-importing-from-react-native).
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `exclude` | `RegExp \| RegExp[]` | Files that keep React Native's own components |
+| `uniwind` | `boolean` | Use the Uniwind components. Detected when `withUniwindConfig` is applied first |
 
 ### Exports from `"expo-rtl/uniwind"`
 

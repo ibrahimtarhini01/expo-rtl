@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `expo-rtl/metro`: `withExpoRTL()` makes the components an app imports from
+  `react-native` flip, so existing imports don't have to change. Works with
+  NativeWind v4 and Uniwind, and on web. `expo-rtl/metro-types` adds `dir`, `noFlip` and
+  `flip` to React Native's component types.
+
+### Changed
+
+- Components rendered outside `RTLProvider` follow the phone's direction and
+  warn once in development, instead of throwing. `useDirection()`, `useRTL()`
+  and `useIsRTL()` still throw.
+
+### Fixed
+
+- `FlatList` no longer crashes on web with "columnWrapperStyle not supported
+  for single column lists".
+
 ## [1.1.2] - 2026-12-22
 
 ### Added

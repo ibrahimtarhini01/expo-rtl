@@ -13,6 +13,17 @@ describe("resolveStyle", () => {
     expect(resolveStyle(style as any, "rtl")).toBeUndefined();
   });
 
+  // react-native-web flattens "no style" to {}, which its FlatList rejects
+  it("returns undefined for no style on web", () => {
+    const flatten = jest.spyOn(StyleSheet, "flatten").mockImplementation((() => ({})) as any);
+    try {
+      expect(resolveStyle(undefined, "ltr")).toBeUndefined();
+      expect(resolveStyle(undefined, "rtl")).toBeUndefined();
+    } finally {
+      flatten.mockRestore();
+    }
+  });
+
   it("keeps a function style a function and flips what it returns", () => {
     const style = ({ pressed }: { pressed: boolean }) => [
       { paddingLeft: 10 },
