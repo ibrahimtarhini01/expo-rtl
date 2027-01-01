@@ -2,7 +2,7 @@ import React, { useContext, useMemo } from "react";
 import {
   DirectionProvider,
   NativeLayoutContext,
-  useDirection,
+  useInheritedDirection,
 } from "../context/DirectionContext";
 import { getNativeDirection, type NativeLayout } from "../transform/nativeLayout";
 import type { Direction, DirectionProp } from "../types";
@@ -22,7 +22,7 @@ export function useRTLDirection(
   noFlip?: boolean,
   keepNativeLayout?: boolean
 ) {
-  const parentDirection = useDirection();
+  const parentDirection = useInheritedDirection();
   const parentLayout = useContext(NativeLayoutContext);
   const nativeDirection = getNativeDirection();
   return useMemo(() => {

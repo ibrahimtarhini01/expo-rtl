@@ -56,7 +56,8 @@ export function resolveComponentStyle(
     );
   }
 
-  const flat = (StyleSheet.flatten(styleProp) ?? undefined) as any;
+  // On web, flattening no style gives {}, which FlatList rejects as columnWrapperStyle
+  const flat = (styleProp ? StyleSheet.flatten(styleProp) ?? undefined : undefined) as any;
   if (layout) return layoutStyle(flat, layout, physicalTextAlign) as ViewStyle | undefined;
   return flat && direction === "rtl" ? flipStyle(flat) : flat;
 }

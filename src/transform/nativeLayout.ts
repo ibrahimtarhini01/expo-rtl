@@ -65,6 +65,7 @@ export function layoutStyle(
     if (Array.isArray(result.transform)) {
       result.transform = flipTransforms(result.transform);
     }
+    if (Platform.OS === "android") redrawRoundedCorners(result);
     if (physicalTextAlign) {
       if (result.textAlign === "left") result.textAlign = "right";
       else if (result.textAlign === "right") result.textAlign = "left";
@@ -129,6 +130,18 @@ function placeInParent(style: AnyStyle, own: Direction, nativeSwapsLeftRight: bo
       const translateX = own === "rtl" ? -offset : offset;
       style.transform = [{ translateX }, ...(transform ?? [])];
     }
+  }
+}
+
+/**
+ * Android caches the outline of a view with rounded corners, and React Native
+ * doesn't refresh it when only the direction changes: after a live switch the
+ * corners stay on the old side and a one-sided border disappears. A radius that
+ * differs between the directions, by too little to see, makes it redraw.
+ */
+function redrawRoundedCorners(style: AnyStyle) {
+  for (const key of Object.keys(style)) {
+    if (/^border.*Radius$/.test(key) && typeof style[key] === "number") style[key] += 0.001;
   }
 }
 
